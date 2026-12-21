@@ -28,10 +28,12 @@ final class DraftStore {
     private func metaURL(_ key: String) -> URL { directory.appendingPathComponent(key + ".meta") }
 
     /// Stores a draft atomically; older drafts are evicted so the count and total size stay bounded.
-    func write(key: String, info: [String: String], data: Data) throws {
+    func write(key: String, info: [String: String], data produced: Data) throws {
         lock.lock(); defer { lock.unlock() }
         guard Self.validKey(key) else { throw HostError("복구 항목을 찾을 수 없어요.") }
         guard let format = info["format"] else { throw HostError("형식을 알 수 없어요.") }
+        // As DraftStore.java: an HWPX with rhwp's deflate slack is kept trimmed (DocumentFormat.storable).
+        let data = DocumentFormat.storable(produced, format)
         try DocumentFormat.validateForWrite(data, format)
         if let free = FileIO.availableBytes(directory), free < Int64(data.count) + 4 * 1024 * 1024 {
             throw HostError("복구 자료를 저장할 공간이 부족해요.")

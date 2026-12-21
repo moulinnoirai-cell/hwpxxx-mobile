@@ -22,10 +22,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func deliver(_ contexts: Set<UIOpenURLContext>) {
-        for context in contexts where context.url.isFileURL { editor?.openDocument(context.url) }
+        for context in contexts where context.url.isFileURL {
+            editor?.openDocument(context.url, openInPlace: context.options.openInPlace)
+        }
     }
 
-    func sceneWillEnterForeground(_ scene: UIScene) { editor?.appDidResume() }
+    func sceneWillResignActive(_ scene: UIScene) { editor?.appWillResignActive() }
 
-    func sceneDidEnterBackground(_ scene: UIScene) { editor?.appDidPause() }
+    func sceneDidEnterBackground(_ scene: UIScene) { editor?.appDidEnterBackground() }
+
+    func sceneDidBecomeActive(_ scene: UIScene) { editor?.appDidBecomeActive() }
 }

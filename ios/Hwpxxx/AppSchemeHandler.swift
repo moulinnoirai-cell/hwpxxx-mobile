@@ -38,7 +38,7 @@ final class AppSchemeHandler: NSObject {
     /// Which resource a request may reach. Anything unexpected is blocked.
     static func route(_ request: URLRequest) -> Route {
         guard (request.httpMethod ?? "GET").uppercased() == "GET", let url = request.url,
-              url.scheme == scheme, url.host == host, url.port == nil, url.query == nil, url.user == nil, url.password == nil else { return .blocked }
+              url.scheme == scheme, url.host(percentEncoded: false) == host, url.port == nil, url.query == nil, url.user == nil, url.password == nil else { return .blocked }
         let path = url.path
         guard path.hasPrefix("/"), !path.contains(".."), !path.contains("\\"), !path.contains("\u{0}") else { return .blocked }
         if path.hasPrefix("/document/") {

@@ -1,6 +1,6 @@
 name: iOS build check
-# Manual only: Actions tab > "iOS build check" > Run workflow. It checks that the iOS app compiles for the iOS Simulator
-# (no signing, no device, nothing is published). See docs/IOS.md.
+# Manual only: Actions tab > "iOS build check" > Run workflow. It checks that the iOS app compiles for the iOS Simulator,
+# in the Debug and the Release configuration (no signing, no device, nothing is published). See docs/IOS.md.
 on:
   workflow_dispatch:
 permissions:
@@ -124,6 +124,17 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Build the Release configuration for the iOS Simulator (optimised build, no code signing)
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project Hwpxxx.xcodeproj \
+            -scheme Hwpxxx \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData-Release \
             CODE_SIGNING_ALLOWED=NO
       - name: The built app contains the editor, the engine and the bridge shim
         working-directory: ios

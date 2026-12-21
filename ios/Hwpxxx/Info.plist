@@ -99,6 +99,19 @@
 				<string>kr.offline.hwp.hml</string>
 			</array>
 		</dict>
+		<!-- PDF opens read-only through the same open-request path as on Android (VIEW/SEND of application/pdf). -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>PDF 문서</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
 	</array>
 	<!-- Imported (not exported) declarations: the formats belong to Hancom, this app only opens and edits them. -->
 	<key>UTImportedTypeDeclarations</key>

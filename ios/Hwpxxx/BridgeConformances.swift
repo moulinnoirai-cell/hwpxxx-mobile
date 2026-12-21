@@ -20,3 +20,8 @@ extension DocumentPickerDelegate: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { complete(urls.first) }
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { complete(nil) }
 }
+
+/// A picker dismissed some other way than its Cancel button (for example swiped down) counts as cancelled.
+extension DocumentPickerDelegate: UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { complete(nil) }
+}

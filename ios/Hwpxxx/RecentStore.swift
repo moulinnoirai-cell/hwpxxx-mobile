@@ -97,4 +97,9 @@ final class BlobPool {
         lock.lock(); defer { lock.unlock() }
         items[token] = nil
     }
+    /// Drops every buffer (the page that asked for them is gone).
+    func clear() {
+        lock.lock(); defer { lock.unlock() }
+        items.removeAll()
+    }
 }

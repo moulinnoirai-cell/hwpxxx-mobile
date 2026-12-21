@@ -100,7 +100,7 @@ enum FileIO {
             guard let path = path else { return -1 }
             return open(path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
         }
-        if descriptor >= 0 { close(descriptor); return true }
+        if descriptor >= 0 { _ = close(descriptor); return true }
         if errno == EEXIST { return false }
         throw HostError("파일을 만들지 못했어요. 남은 공간을 확인해 주세요.")
     }

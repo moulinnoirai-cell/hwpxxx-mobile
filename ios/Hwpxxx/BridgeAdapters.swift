@@ -11,7 +11,7 @@ final class ScriptMessageReceiver: NSObject {
     init(_ bridge: NativeBridge) { self.bridge = bridge }
 }
 
-/// Reports the system file picker's result once: the picked file, or nil when it was cancelled.
+/// Reports the system file picker's result once: the picked file, or nil when it was cancelled or dismissed.
 final class DocumentPickerDelegate: NSObject {
     private var finish: ((URL?) -> Void)?
     init(_ finish: @escaping (URL?) -> Void) { self.finish = finish }

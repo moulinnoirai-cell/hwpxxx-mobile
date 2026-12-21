@@ -9,6 +9,8 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
     private lazy var bridge = NativeBridge(blobs: blobs)
     private var webView: WKWebView?
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// "pause" was sent and no "resume" since: the page is not asked to flush its recovery draft twice in a row.
+    private var paused = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -29,6 +31,9 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
         configuration.websiteDataStore = .default()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.dataDetectorTypes = []
+        // The editor was tuned in Android's WebView, which reports a mobile user agent; on iPad WebKit would otherwise ask
+        // for the desktop version of the page.
+        configuration.defaultWebpagePreferences.preferredContentMode = .mobile
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
@@ -72,31 +77,49 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     // MARK: - App lifecycle
 
-    func openDocument(_ url: URL) { bridge.enqueueOpen(url) }
+    func openDocument(_ url: URL, openInPlace: Bool) { bridge.enqueueOpen(url, openInPlace: openInPlace) }
 
-    /// The page writes its recovery draft on "pause" (studio-host.js flushRecovery); give it time to finish in the background.
-    func appDidPause() {
-        endBackgroundTask()
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "hwpxxx-recovery") { [weak self] in self?.endBackgroundTask() }
+    /// The app stops being active (an incoming call, the app switcher, Control Center) or goes to the background: the page
+    /// writes its recovery draft on "pause" (studio-host.js flushRecovery), as on Android's onPause. Sent once until "resume".
+    func appWillResignActive() {
+        guard !paused else { return }
+        paused = true
         bridge.event("pause", true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.endBackgroundTask() }
     }
 
-    func appDidResume() {
-        endBackgroundTask()
+    /// In the background, give the draft started on "pause" time to finish.
+    func appDidEnterBackground() {
+        endBackgroundTask(backgroundTask)
+        var identifier: UIBackgroundTaskIdentifier = .invalid
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "hwpxxx-recovery") { [weak self] in
+            self?.endBackgroundTask(identifier)
+        }
+        backgroundTask = identifier
+        appWillResignActive()
+        // End this task only: a later background visit has its own.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.endBackgroundTask(identifier) }
+    }
+
+    /// Active again (Android's onResume).
+    func appDidBecomeActive() {
+        endBackgroundTask(backgroundTask)
+        guard paused else { return }
+        paused = false
         bridge.event("resume", true)
     }
 
-    private func endBackgroundTask() {
-        guard backgroundTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(backgroundTask)
+    /// Ends `identifier` if it is still the task running; an older one was already ended when it was replaced.
+    private func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) {
+        guard identifier != .invalid, identifier == backgroundTask else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
         backgroundTask = .invalid
     }
 
     // MARK: - Navigation: local content only
 
     private static func isAppURL(_ url: URL?) -> Bool {
-        url?.scheme == AppSchemeHandler.scheme && url?.host == AppSchemeHandler.host
+        guard let url = url else { return false }
+        return url.scheme == AppSchemeHandler.scheme && url.host(percentEncoded: false) == AppSchemeHandler.host
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -105,13 +128,24 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
         decisionHandler(mainFrame && Self.isAppURL(navigationAction.request.url) ? .allow : .cancel)
     }
 
+    /// A new page is on its way (the first load, or a reload): the bridge forgets the old page's requests and sessions.
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        bridge.pageWillChange()
+    }
+
+    /// The new page replaced the old one; anything the old page sent in between is dropped too.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        bridge.pageWillChange()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         bridge.event("resume", true)
     }
 
     /// The page's process was ended by the system (memory pressure): start the editor again. Unsaved work comes back
-    /// through the recovery drafts, as on Android after a renderer crash.
+    /// through the recovery drafts, as on Android after a renderer crash. Nothing of the old page's bridge state is reused.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        bridge.pageWillChange()
         webView.load(URLRequest(url: AppSchemeHandler.startURL))
     }
 

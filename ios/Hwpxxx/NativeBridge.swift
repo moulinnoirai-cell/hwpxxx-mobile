@@ -10,6 +10,11 @@ import WebKit
 ///
 /// Threading: file work runs on one serial queue (`io`), which also owns all mutable bridge state; the document scan has
 /// its own queue; pickers, the clipboard and WebKit calls run on the main thread.
+///
+/// Page generations: every request is answered only to the page that sent it. When the page starts over (the editor is
+/// loaded again after its web content process ended, or any other main-frame navigation), `pageWillChange()` bumps the
+/// generation; replies and scan events of the older page are then dropped instead of reaching the new page under a
+/// request id it reuses, and the old page's save and draft sessions, read buffers, scan and picker are cleared.
 final class NativeBridge {
     static let handlerName = "offlineNative"
     static let unsupportedMessage = "아직 iPhone·iPad에서는 지원하지 않는 기능이에요."
@@ -43,7 +48,15 @@ final class NativeBridge {
     private let drafts: DraftStore?
     private let recents: RecentStore?
     private let scans = ScanControl()
-    private lazy var engineLabel: String = Self.readEngineLabel()
+    private lazy var engineLabel: String = NativeBridge.readEngineLabel()
+
+    /// The page generation (see the type's comment). Changed on the main thread, read from any queue.
+    private let generationLock = NSLock()
+    private var generationValue = 0
+    private var currentGeneration: Int {
+        generationLock.lock(); defer { generationLock.unlock() }
+        return generationValue
+    }
 
     // State owned by `io`.
     private var newDocuments: [String: String] = [:]
@@ -55,8 +68,17 @@ final class NativeBridge {
     private var skippedOpen = 0
 
     // State owned by the main thread.
-    private var picker: (id: Int64, kind: String, formats: [String]?)?
-    private var pickerDelegate: DocumentPickerDelegate?
+    private var picker: PickerRequest?
+
+    /// The one open system picker and the request it answers.
+    private final class PickerRequest {
+        let id: Int64, generation: Int, kind: String, formats: [String]?
+        weak var controller: UIViewController?
+        var delegate: DocumentPickerDelegate?
+        init(id: Int64, generation: Int, kind: String, formats: [String]?) {
+            self.id = id; self.generation = generation; self.kind = kind; self.formats = formats
+        }
+    }
 
     private final class SelectedFile {
         let url: URL, name: String, format: String, mime: String?, size: Int
@@ -64,7 +86,13 @@ final class NativeBridge {
         init(url: URL, name: String, format: String, mime: String?, size: Int, bookmark: Data?) {
             self.url = url; self.name = name; self.format = format; self.mime = mime; self.size = size; self.bookmark = bookmark
         }
-        var uriKey: String { Hash.recentId("uri:" + url.absoluteString) }
+        var uriKey: String { Hash.recentId(NativeBridge.uriSource(url)) }
+    }
+
+    /// The source key of a file outside the hwpxxx folder for recent documents: one spelling of its URL whatever path
+    /// (with or without /private, through a symbolic link) it arrived under.
+    static func uriSource(_ url: URL) -> String {
+        "uri:" + url.standardizedFileURL.resolvingSymlinksInPath().absoluteString
     }
 
     private final class Upload {
@@ -90,6 +118,34 @@ final class NativeBridge {
             .appendingPathComponent("hwpxxx", isDirectory: true)
         drafts = support.flatMap { try? DraftStore(directory: $0.appendingPathComponent("drafts", isDirectory: true)) }
         recents = support.flatMap { try? RecentStore(directory: $0.appendingPathComponent("state", isDirectory: true)) }
+        received = fileManager.temporaryDirectory.appendingPathComponent("received", isDirectory: true)
+        // Copies of handed-over files from an earlier run: no page knows them any more.
+        try? fileManager.removeItem(at: received)
+    }
+
+    /// App-private folder for files the system copied into Documents/Inbox ("Open in" without open-in-place). They are
+    /// moved here, out of the hwpxxx folder the Files app shows, and removed at the next launch.
+    private let received: URL
+
+    // MARK: - Page lifecycle (main thread)
+
+    /// The page is starting over (see the type's comment). Called on the main thread before the new page can send anything.
+    func pageWillChange() {
+        generationLock.lock()
+        generationValue += 1
+        generationLock.unlock()
+        scans.cancel()
+        if let request = picker {
+            picker = nil
+            request.controller?.dismiss(animated: true)
+        }
+        // Queued work of the old page runs first, then its sessions and read buffers go.
+        io.async {
+            self.upload = nil
+            self.draft = nil
+            self.newDocuments.removeAll()
+            self.blobs.clear()
+        }
     }
 
     // MARK: - Messages from the page
@@ -100,7 +156,7 @@ final class NativeBridge {
         guard message.frameInfo.isMainFrame, origin.protocol == AppSchemeHandler.scheme, origin.host == AppSchemeHandler.host,
               let text = message.body as? String else { return }
         if text.utf16.count > Limits.maxMessageLength {
-            if let id = Self.oversizeId(text) { reply(id, error: "요청이 너무 커요.") }
+            if let id = Self.oversizeId(text) { reply(id, error: "요청이 너무 커요.", generation: currentGeneration) }
             return
         }
         guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
@@ -115,28 +171,30 @@ final class NativeBridge {
     }
 
     private func handle(_ id: Int64, _ op: String, _ args: [String: Any]) {
+        // The page this request came from: its answer is dropped if another page has been loaded meanwhile.
+        let generation = currentGeneration
         switch op {
         case "pickFile":
-            DispatchQueue.main.async { self.pickFile(id, args) }
+            DispatchQueue.main.async { self.pickFile(id, generation, args) }
         case "scan":
-            startScan(id)
+            startScan(id, generation)
         case "cancelScan":
             scans.cancel()
-            reply(id, data: true)
+            reply(id, data: true, generation: generation)
         case "takeOpenRequests":
-            io.async { self.takeOpenRequests(id) }
+            io.async { self.takeOpenRequests(id, generation) }
         case "clipboardRead", "clipboardWrite":
-            DispatchQueue.main.async { self.respond(id) { try self.clipboard(op, args) } }
+            DispatchQueue.main.async { self.respond(id, generation) { try self.clipboard(op, args) } }
         case "permission", "exit":
             // Files are reached through the hwpxxx folder and the system picker: no permission screen to open.
             // Leaving the app is the system's gesture on iOS: nothing to close.
-            reply(id, data: true)
+            reply(id, data: true, generation: generation)
         default:
             if Self.unsupportedOperations.contains(op) || op.hasPrefix("workspace") {
-                reply(id, error: Self.unsupportedMessage)
+                reply(id, error: Self.unsupportedMessage, generation: generation)
                 return
             }
-            io.async { self.respond(id) { try self.operation(op, args) } }
+            io.async { self.respond(id, generation) { try self.operation(op, args) } }
         }
     }
 
@@ -203,31 +261,40 @@ final class NativeBridge {
 
     // MARK: - Replies and events
 
-    private func respond(_ id: Int64, _ work: () throws -> Any?) {
-        do { reply(id, data: try work()) } catch { reply(id, error: HostError.text(of: error)) }
+    private func respond(_ id: Int64, _ generation: Int, _ work: () throws -> Any?) {
+        do { reply(id, data: try work(), generation: generation) } catch { reply(id, error: HostError.text(of: error), generation: generation) }
     }
 
-    private func reply(_ id: Int64, data: Any?) {
-        if !send("NativeReply", [NSNumber(value: id), ["ok": true, "data": data ?? NSNull()] as [String: Any]]) {
-            reply(id, error: "작업 결과를 전달하지 못했어요.")
+    private func reply(_ id: Int64, data: Any?, generation: Int) {
+        if !send("NativeReply", [NSNumber(value: id), ["ok": true, "data": data ?? NSNull()] as [String: Any]], generation: generation) {
+            reply(id, error: "작업 결과를 전달하지 못했어요.", generation: generation)
         }
     }
 
-    private func reply(_ id: Int64, error: String) {
-        _ = send("NativeReply", [NSNumber(value: id), ["ok": false, "error": error] as [String: Any]])
+    private func reply(_ id: Int64, error: String, generation: Int) {
+        _ = send("NativeReply", [NSNumber(value: id), ["ok": false, "error": error] as [String: Any]], generation: generation)
     }
 
-    /// Pushes an event to the page (pause, resume, openRequest, scanBatch, scanProgress, hostError).
+    /// Pushes an event to the current page (pause, resume, openRequest, hostError).
     func event(_ name: String, _ data: Any) {
-        _ = send("NativeEvent", [name, data])
+        _ = send("NativeEvent", [name, data], generation: nil)
+    }
+
+    /// An event that belongs to one page's request (scanBatch, scanProgress).
+    private func event(_ name: String, _ data: Any, generation: Int) {
+        _ = send("NativeEvent", [name, data], generation: generation)
     }
 
     /// Calls window.<function>(...arguments). The arguments travel as JSON produced by JSONSerialization, never as text
-    /// pasted into the script, so a file name or an error message cannot change the script.
-    private func send(_ function: String, _ arguments: [Any]) -> Bool {
+    /// pasted into the script, so a file name or an error message cannot change the script. With a generation, the call is
+    /// dropped when the page has changed since (checked on the main thread, where the generation changes).
+    private func send(_ function: String, _ arguments: [Any], generation: Int?) -> Bool {
         guard let json = Self.scriptJSON(arguments) else { return false }
         let script = "window.\(function)&&window.\(function).apply(null,\(json))"
-        DispatchQueue.main.async { self.webView?.evaluateJavaScript(script, completionHandler: nil) }
+        DispatchQueue.main.async {
+            if let generation = generation, generation != self.currentGeneration { return }
+            self.webView?.evaluateJavaScript(script, completionHandler: nil)
+        }
         return true
     }
 
@@ -294,13 +361,16 @@ final class NativeBridge {
         } else {
             throw HostError("문서 목록을 새로고침한 뒤 다시 선택해 주세요.")
         }
+        var parsed = data
         if format == "image" {
             try Self.validateImage(data)
         } else {
-            try DocumentFormat.validateForRead(data, format)
+            parsed = try DocumentFormat.readable(data, format)
             if format == "pdf" || (format == "hwp" && DocumentFormat.isHwp3(data)) { meta["readOnly"] = true }
         }
-        let token = try blobs.put(data)
+        // The engine gets the checked bytes (an rhwp HWPX may come back trimmed of its deflate slack); sha stays the file's
+        // own, the save baseline (MainActivity "read").
+        let token = try blobs.put(parsed)
         return ["url": "/document/" + token, "token": token, "sha": Hash.sha256Hex(data), "meta": meta]
     }
 
@@ -348,13 +418,15 @@ final class NativeBridge {
         if kind != "image", let documents = documents, let location = documents.location(of: url), DocumentFormat.ofName(location.name) == format,
            let stored = try? documents.read(location), Hash.sha256Hex(stored) == Hash.sha256Hex(data) {
             var record = try documents.record(location)
-            record["uriKey"] = Hash.recentId("uri:" + url.absoluteString)
+            record["uriKey"] = Hash.recentId(Self.uriSource(url))
             return record
         }
-        // Read access that can be restored later (recent documents) while the scope is open.
-        let bookmark: Data? = kind == "image" ? nil : (try? url.bookmarkData())
+        // Read access that can be restored later (recent documents) while the scope is open. A received copy (see
+        // `received`) is removed at the next launch: it gets no bookmark, so its recent entry is not offered for reopening.
+        let isReceivedCopy = FileIO.canonicalPath(url).hasPrefix(FileIO.canonicalPath(received) + "/")
+        let bookmark: Data? = kind == "image" || isReceivedCopy ? nil : (try? url.bookmarkData())
         let file = SelectedFile(url: url, name: name, format: format, mime: mime, size: data.count, bookmark: bookmark)
-        let identity = kind + ":" + url.absoluteString
+        let identity = kind + ":" + Self.uriSource(url)
         let id: String
         if let existing = selectedIds[identity] {
             id = existing
@@ -470,7 +542,8 @@ final class NativeBridge {
         defer { upload = nil; releaseNewDocument(u.sourceId) }
         guard u.kind == "document", u.data.count == u.length, let target = u.target else { throw HostError("저장 크기가 일치하지 않아요.") }
         let store = try store()
-        let bytes = u.data
+        // As MainActivity "finishSave": an HWPX with rhwp's deflate slack is stored trimmed (DocumentFormat.storable).
+        let bytes = DocumentFormat.storable(u.data, DocumentFormat.ofName(target.name))
         var backup: Location?
         if u.backup {
             do { backup = try store.backup(of: target, expectedSha: u.sha, stamp: DocumentStore.backupStamp()) }
@@ -581,7 +654,7 @@ final class NativeBridge {
         } else if let file = selected[sourceId], let bookmark = file.bookmark {
             // A picked document can be reopened later only while the system keeps the read access the bookmark carries.
             entry.kind = "bookmark"; entry.bookmark = bookmark; entry.reopenable = true
-            key = "uri:" + file.url.absoluteString
+            key = Self.uriSource(file.url)
         }
         entry.id = Hash.recentId(key)
         try recentStore().put(entry)
@@ -614,72 +687,115 @@ final class NativeBridge {
     // MARK: - Files from other apps ("Open in", Files app)
 
     /// Called for every file the system hands to the app. Like Android, only the last one waiting is opened; the page is told
-    /// how many were skipped.
-    func enqueueOpen(_ url: URL) {
+    /// how many were skipped. A file opened in place is read where it is; a copy the system made in Documents/Inbox is moved
+    /// out of the hwpxxx folder first (see `received`), so it does not pile up there.
+    func enqueueOpen(_ url: URL, openInPlace: Bool) {
         io.async {
             guard url.isFileURL else {
                 self.event("hostError", "이 방식으로 전달된 파일은 열 수 없어요. 파일 앱의 공유 또는 '열기'를 사용해 주세요.")
                 return
             }
-            if self.pendingOpen != nil { self.skippedOpen += 1 }
-            self.pendingOpen = url
+            let target = openInPlace ? url : self.moveOutOfInbox(url)
+            if let previous = self.pendingOpen { self.skippedOpen += 1; self.discardReceived(previous) }
+            self.pendingOpen = target
             self.event("openRequest", true)
         }
     }
 
-    private func takeOpenRequests(_ id: Int64) {
+    /// A system copy in Documents/Inbox moved to the app-private `received` folder (its name kept), or the URL unchanged
+    /// when it is not such a copy or cannot be moved.
+    private func moveOutOfInbox(_ url: URL) -> URL {
+        guard let documents = documents else { return url }
+        let inbox = documents.root.appendingPathComponent("Inbox", isDirectory: true)
+        guard FileIO.canonicalPath(url).hasPrefix(FileIO.canonicalPath(inbox) + "/") else { return url }
+        let fileManager = FileManager.default
+        let folder = received.appendingPathComponent(UUID().uuidString.lowercased(), isDirectory: true)
+        let destination = folder.appendingPathComponent(url.lastPathComponent)
+        do {
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            try fileManager.moveItem(at: url, to: destination)
+        } catch {
+            try? fileManager.removeItem(at: folder)
+            return url
+        }
+        if let left = try? fileManager.contentsOfDirectory(atPath: inbox.path), left.isEmpty { try? fileManager.removeItem(at: inbox) }
+        return destination
+    }
+
+    /// A received copy that will not be opened (skipped for a newer one).
+    private func discardReceived(_ url: URL) {
+        guard FileIO.canonicalPath(url).hasPrefix(FileIO.canonicalPath(received) + "/") else { return }
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+
+    private func takeOpenRequests(_ id: Int64, _ generation: Int) {
+        // A request of a page that is already gone must not take the file the new page will ask for.
+        guard generation == currentGeneration else { return }
         let url = pendingOpen, skipped = skippedOpen
         pendingOpen = nil
         skippedOpen = 0
-        guard let url = url else { reply(id, data: ["file": NSNull(), "skipped": skipped] as [String: Any]); return }
+        guard let url = url else { reply(id, data: ["file": NSNull(), "skipped": skipped] as [String: Any], generation: generation); return }
         do {
             let file = try registerSelection(url, kind: "document", formats: nil)
-            reply(id, data: ["file": file, "skipped": skipped] as [String: Any])
+            reply(id, data: ["file": file, "skipped": skipped] as [String: Any], generation: generation)
         }
-        catch { reply(id, error: HostError.text(of: error) + " (단계: 받은 파일 확인)") }
+        catch { reply(id, error: HostError.text(of: error) + " (단계: 받은 파일 확인)", generation: generation) }
     }
 
     // MARK: - Document scan for the open dialog
 
-    private func startScan(_ id: Int64) {
+    private func startScan(_ id: Int64, _ generation: Int) {
         let token = scans.begin()
         scanQueue.async {
             guard let documents = self.documents else {
-                self.reply(id, data: ["cancelled": false, "limited": false, "skipped": 0, "count": 0] as [String: Any])
+                self.reply(id, data: ["cancelled": false, "limited": false, "skipped": 0, "count": 0] as [String: Any], generation: generation)
                 return
             }
             let result = documents.scan(shouldStop: { token.isCancelled },
-                                        batch: { self.event("scanBatch", $0) },
-                                        progress: { self.event("scanProgress", ["folders": $0, "documents": $1]) })
-            self.reply(id, data: result)
+                                        batch: { self.event("scanBatch", $0, generation: generation) },
+                                        progress: { self.event("scanProgress", ["folders": $0, "documents": $1], generation: generation) })
+            self.reply(id, data: result, generation: generation)
         }
     }
 
-    // MARK: - System file picker
+    // MARK: - System file picker (main thread)
 
-    private func pickFile(_ id: Int64, _ args: [String: Any]) {
-        guard picker == nil else { reply(id, error: "파일 선택을 마쳐 주세요."); return }
-        guard var top = presenter, top.viewIfLoaded?.window != nil else { reply(id, error: "파일 선택 화면을 열지 못했어요."); return }
+    private func pickFile(_ id: Int64, _ generation: Int, _ args: [String: Any]) {
+        guard generation == currentGeneration else { return }
+        guard picker == nil else { reply(id, error: "파일 선택을 마쳐 주세요.", generation: generation); return }
+        guard var top = presenter, top.viewIfLoaded?.window != nil else { reply(id, error: "파일 선택 화면을 열지 못했어요.", generation: generation); return }
         while let presented = top.presentedViewController { top = presented }
         let image = (args["kind"] as? String) == "image"
         let formats = image ? nil : args["formats"] as? [String]
         let types: [UTType] = image ? [.image] : DocumentTypes.contentTypes(for: formats ?? ["hwp", "hwpx", "hml", "pdf"])
         let controller = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
-        let delegate = DocumentPickerDelegate { [weak self] url in self?.finishPick(url) }
+        let request = PickerRequest(id: id, generation: generation, kind: image ? "image" : "document", formats: formats)
+        let delegate = DocumentPickerDelegate { [weak self, weak request] url in
+            guard let self = self, let request = request else { return }
+            self.finishPick(request, url)
+        }
         controller.delegate = delegate
+        // A swipe down (or any other dismissal that is not Cancel) also ends the request, as a cancel.
+        controller.presentationController?.delegate = delegate
         controller.allowsMultipleSelection = false
-        picker = (id, image ? "image" : "document", formats)
-        pickerDelegate = delegate
-        top.present(controller, animated: true)
+        request.controller = controller
+        request.delegate = delegate
+        picker = request
+        top.present(controller, animated: true) { [weak self, weak controller, weak request] in
+            // The picker did not stay on screen (presenting failed or it was dismissed at once): do not stay "busy".
+            guard let self = self, let request = request, controller?.presentingViewController == nil else { return }
+            self.finishPick(request, nil)
+        }
     }
 
-    /// The picker closed (main thread): a picked file, or nil when cancelled.
-    private func finishPick(_ url: URL?) {
-        guard let request = picker else { return }
+    /// The picker closed (main thread): a picked file, or nil when cancelled. Only the request still waiting is answered.
+    private func finishPick(_ request: PickerRequest, _ url: URL?) {
+        guard picker === request else { return }
         picker = nil
-        pickerDelegate = nil
-        guard let url = url else { reply(request.id, data: nil); return }
-        io.async { self.respond(request.id) { try self.registerSelection(url, kind: request.kind, formats: request.formats) } }
+        guard let url = url else { reply(request.id, data: nil, generation: request.generation); return }
+        io.async {
+            self.respond(request.id, request.generation) { try self.registerSelection(url, kind: request.kind, formats: request.formats) }
+        }
     }
 
     // MARK: - Clipboard (main thread)
@@ -692,7 +808,7 @@ final class NativeBridge {
                 throw HostError("복사한 내용이 너무 커서 클립보드에 넣을 수 없어요. (글자·서식 합계 256KB까지)")
             }
             if html.isEmpty { pasteboard.string = text }
-            else { pasteboard.items = [[UTType.utf8PlainText.identifier: text, UTType.html.identifier: html]] }
+            else { pasteboard.items = [[UTType.utf8PlainText.identifier: text, UTType.html.identifier: Data(html.utf8)]] }
             return true
         }
         let text = pasteboard.string ?? ""

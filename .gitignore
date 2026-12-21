@@ -32,4 +32,5 @@ ios/Hwpxxx/Web/*
 ios/*.xcodeproj/
 ios/*.xcworkspace/
 ios/DerivedData/
+ios/DerivedData-Release/
 xcuserdata/

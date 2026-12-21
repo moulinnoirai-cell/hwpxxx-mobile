@@ -66,9 +66,28 @@ enum DocumentFormat {
     }
 
     /// A document read from a file (HWP 3.0 and PDF originals are allowed: they open read-only).
-    static func validateForRead(_ data: Data, _ format: String) throws { try check(data, format, reading: true) }
+    static func validateForRead(_ data: Data, _ format: String) throws { _ = try checked(data, format, reading: true) }
     /// A document the editor produced, before it is written anywhere.
-    static func validateForWrite(_ data: Data, _ format: String) throws { try check(data, format, reading: false) }
+    static func validateForWrite(_ data: Data, _ format: String) throws { _ = try checked(data, format, reading: false) }
+    /// The bytes to hand to the engine for a document read from a file: the input, or its slack-trimmed copy
+    /// (FileStore.readable; see HwpxPackage.withoutDeflateSlack).
+    static func readable(_ data: Data, _ format: String) throws -> Data { try checked(data, format, reading: true) }
+    /// The bytes to store for a document the engine produced (FileStore.storable): an HWPX with rhwp's deflate slack is
+    /// stored trimmed, so every reader accepts it.
+    static func storable(_ data: Data, _ format: String) -> Data { HwpxPackage.storable(data, format) }
+
+    /// The strict check (FileStore.checked). An HWPX it refuses only because of rhwp's deflate slack is checked, and
+    /// returned, in its trimmed form; otherwise the first refusal stands.
+    private static func checked(_ data: Data, _ format: String, reading: Bool) throws -> Data {
+        do {
+            try check(data, format, reading: reading)
+            return data
+        } catch {
+            guard format == "hwpx", let trimmed = HwpxPackage.withoutDeflateSlack(data) else { throw error }
+            try check(trimmed, format, reading: reading)
+            return trimmed
+        }
+    }
 
     private static func check(_ data: Data, _ format: String, reading: Bool) throws {
         guard data.count >= 8, data.count <= Limits.maxBytes else { throw HostError("문서의 크기 또는 형식이 올바르지 않아요.") }
@@ -91,7 +110,8 @@ enum DocumentFormat {
         }
     }
 
-    /// HWPX is a ZIP package: walk its central directory (no inflating) and require the entries every HWPX has, with safe names.
+    /// HWPX is a ZIP package: walk its central directory and require the entries every HWPX has, with safe names; then read
+    /// every entry (HwpxPackage.checkContents: sizes, CRC, expansion limits, XML parts without DTDs or entities).
     static func checkHwpx(_ data: Data) throws {
         let b = [UInt8](data)
         guard b.count >= 30, b[0] == 0x50, b[1] == 0x4b, b[2] == 0x03, b[3] == 0x04 else { throw HostError("HWPX 형식을 확인하지 못했어요.") }
@@ -142,6 +162,7 @@ enum DocumentFormat {
             position += 46 + nameLength + extraLength + commentLength
         }
         guard mimetype, header, section else { throw HostError("HWPX 필수 항목이 없어요.") }
+        try HwpxPackage.checkContents(b)
     }
 
     /// HML is HWPML XML: strict character decoding, no DTD or entities (ExportStore.xml), root element HWPML.

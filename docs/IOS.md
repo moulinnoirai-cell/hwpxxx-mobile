@@ -9,6 +9,16 @@
 - 앱을 만들려면 Mac과 Xcode가 필요합니다. Mac이 없어도 GitHub에서 "빌드가 되는지"는 확인할 수 있습니다. (맨 아래 참고)
 - 아직 실제 iPhone·iPad에서 시험하지 않은 첫 버전입니다.
 
+## Mac·시뮬레이터에서 가장 먼저 확인할 것
+
+처음 실행하면 아래 순서로 한 번 해 보세요.
+
+1. 문서 **열기**
+2. **한글 입력** (받침·겹받침, 글자를 고치는 중 지우기 포함)
+3. **저장** 후 다시 열어 내용이 그대로인지 확인
+
+한글 입력(글자 조합) 처리는 Android 기준으로 맞춰 두었고, iPhone·iPad에서는 아직 시험하지 않았습니다. 그래서 이 부분이 가장 먼저 문제가 날 수 있습니다.
+
 ## 문서는 어디에 저장되나요?
 
 - 앱 안의 **hwpxxx 폴더**에 저장됩니다. iPhone·iPad의 "파일" 앱에서 **나의 iPhone(또는 나의 iPad) > hwpxxx** 로 들어가면 보입니다.
@@ -25,7 +35,7 @@
 | 저장, 다른 이름으로 저장, 같은 이름 파일 바꾸기(백업 후) | 됨 (hwpxxx 폴더 안) |
 | 최근 문서 | 됨 |
 | 자동 복구(저장하지 않은 편집 되살리기) | 됨 |
-| 글자 복사·붙여넣기 (메뉴) | 됨 |
+| 글자 복사·붙여넣기 (메뉴) | 됨 (메뉴로 붙여넣을 때 iOS가 "붙여넣기 허용" 확인 창을 띄울 수 있음) |
 | 그림 넣기 (그림 파일 선택) | 됨 |
 | PDF·HWP 3.0 문서 열기 | 읽기 전용으로 열림, 저장은 HWP·HWPX 사본으로 |
 | 글꼴 가져오기·관리 | 아직 안 됨 (기본 글꼴로 편집은 가능) |
@@ -81,6 +91,7 @@
 | `ios/Hwpxxx/Shim/offline-native-shim.js` | 편집기에 `OfflineNative` 연결을 심는 작은 스크립트 |
 | `ios/Hwpxxx/NativeBridge.swift` | `studio-host.js` 요청 처리 (Android `MainActivity`와 같은 요청·응답 모양) |
 | `ios/Hwpxxx/DocumentStore.swift`, `DraftStore.swift`, `RecentStore.swift` | 문서 폴더, 복구 자료, 최근 문서 |
+| `ios/Hwpxxx/HwpxPackage.swift` | HWPX 내용 검사(위험한 XML 차단, 크기 한도)와 저장 전 압축 정리 (Android `FileStore`와 같은 규칙) |
 | `ios/scripts/sync-web-assets.sh` | 엔진·편집기 검사 후 `app/src/main/assets` 를 앱으로 복사 |
 | `.github/workflows/ios.yml` | 수동 실행 빌드 확인 |
 | `tests/ios-bridge.test.mjs` | Mac 없이 돌릴 수 있는 검사 (`node --test tests/ios-bridge.test.mjs`) |
