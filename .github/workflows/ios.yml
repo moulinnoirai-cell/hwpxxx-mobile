@@ -1,0 +1,151 @@
+name: iOS build check
+# Runs by hand (Actions tab > "iOS build check" > Run workflow, once this file is on the default branch) and on pushes to the
+# ios-initial work branch only (GitHub can start a manual run only for workflows on the default branch). It checks that the iOS app compiles for the iOS Simulator,
+# in the Debug and the Release configuration (no signing, no device, nothing is published). See docs/IOS.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-initial]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # The web layer (rhwp engine + desktop Studio bundle) is built exactly as in android.yml, on Linux, and handed to the
+  # macOS job as an artifact.
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache/restore@v4
+        id: memo-engine
+        with:
+          path: .build/engine
+          key: rhwp-engine-${{ runner.os }}-${{ hashFiles('config/android-engine.json', 'scripts/build-engine.sh', 'scripts/install-engine.mjs') }}
+      - uses: actions/checkout@v4
+        with:
+          repository: edwardkim/rhwp
+          ref: c5208776a4d6c53eb228ad240a5253f79934eb19
+          path: .build/rhwp
+          sparse-checkout: |
+            rhwp-studio
+            rhwp-shared
+            npm/editor
+            data
+            mydocs/manual
+            mydocs/tech
+            packaging/crates-io
+            tests
+            src
+            crates
+            tools
+            bindings
+            vendor
+            scripts
+            assets
+            fonts
+            resources
+            .cargo
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.memo-engine.outputs.cache-hit != 'true'
+        with:
+          toolchain: 'nightly-2026-02-01'
+          components: rust-src
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        if: steps.memo-engine.outputs.cache-hit != 'true'
+        with:
+          workspaces: .build/rhwp
+          key: android-engine-v3
+          cache-on-failure: true
+      - name: Install pinned wasm-bindgen CLI
+        if: steps.memo-engine.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.127/wasm-bindgen-0.2.127-x86_64-unknown-linux-musl.tar.gz
+          echo '61d4a7dc85acfa0d2354ccc0b8361928c7e52a746d17f28ebaa795ed3dc1614a  /tmp/wasm-bindgen.tar.gz' | sha256sum --check
+          mkdir -p .build/wasm-bindgen
+          tar -xzf /tmp/wasm-bindgen.tar.gz --strip-components=1 -C .build/wasm-bindgen
+          echo "$PWD/.build/wasm-bindgen" >> "$GITHUB_PATH"
+      - name: Fetch embedded blank document
+        if: steps.memo-engine.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .build/rhwp/saved
+          git -C .build/rhwp show HEAD:saved/blank2010.hwp > .build/rhwp/saved/blank2010.hwp
+      - run: bash scripts/build-engine.sh .build/rhwp
+        if: steps.memo-engine.outputs.cache-hit != 'true'
+      - run: node scripts/install-engine.mjs .build/engine
+      - uses: actions/cache/save@v4
+        if: steps.memo-engine.outputs.cache-hit != 'true'
+        with:
+          path: .build/engine
+          key: ${{ steps.memo-engine.outputs.cache-primary-key }}
+      - name: Build the Studio frontend (same pinned bundle as the Android app)
+        run: |
+          node scripts/build-studio.mjs --upstream .build/rhwp
+          node scripts/verify-studio.mjs
+          node scripts/verify-engine.mjs
+      - name: iOS bridge checks (Node, no Apple tools needed)
+        run: node --test tests/ios-bridge.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-assets
+          path: app/src/main/assets
+          retention-days: 3
+          if-no-files-found: error
+
+  ios:
+    needs: web
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-assets
+          path: app/src/main/assets
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build for the iOS Simulator (no code signing)
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild build \
+            -project Hwpxxx.xcodeproj \
+            -scheme Hwpxxx \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Build the Release configuration for the iOS Simulator (optimised build, no code signing)
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project Hwpxxx.xcodeproj \
+            -scheme Hwpxxx \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData-Release \
+            CODE_SIGNING_ALLOWED=NO
+      - name: The built app contains the editor, the engine and the bridge shim
+        working-directory: ios
+        run: |
+          app="$(find DerivedData/Build/Products -maxdepth 3 -name 'Hwpxxx.app' | head -n 1)"
+          test -n "$app"
+          test -f "$app/Web/studio/index.html"
+          test -f "$app/Web/studio-host.js"
+          ls "$app"/Web/studio/assets/rhwp_bg-*.wasm
+          test -f "$app/offline-native-shim.js"
+          plutil -p "$app/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleDisplayName|LSSupportsOpeningDocumentsInPlace|UIFileSharingEnabled'
