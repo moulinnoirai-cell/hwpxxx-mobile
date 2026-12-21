@@ -25,3 +25,11 @@ app/src/main/assets/studio/
 
 # Python QA bytecode
 __pycache__/
+
+# iOS: the web layer copied by ios/scripts/sync-web-assets.sh, and the project XcodeGen generates from ios/project.yml
+ios/Hwpxxx/Web/*
+!ios/Hwpxxx/Web/.gitkeep
+ios/*.xcodeproj/
+ios/*.xcworkspace/
+ios/DerivedData/
+xcuserdata/

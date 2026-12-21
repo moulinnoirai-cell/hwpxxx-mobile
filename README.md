@@ -30,6 +30,7 @@
 | `app/src/main/assets/engine*`, `fonts/`, `icons.js` | rhwp 0.9.2, Noto Sans KR, Lucide (원래 라이선스 포함) |
 | `design/latest-inline-fragment.html` | 승인 디자인 원본 |
 | `tests/` | FileStore JVM 시험, 브라우저 미리보기 서버, 안내 화면 타이밍 시험, rhwp 샘플 문서 |
+| `ios/` | iPhone·iPad용 첫 버전: 같은 편집기를 쓰는 iOS 앱 (빌드 방법·지원 범위: [docs/IOS.md](docs/IOS.md)) |
 
 ## 0.6.0 탭을 없애고 화면 나누기만 남김
 문서 탭을 없앴습니다. 새 문서·열기·최근 문서·파일 앱으로 연 문서는 새 탭을 만들지 않고 지금 칸에서 열며, 저장하지 않은 변경이 있으면 먼저 저장 여부를 묻습니다. 이미 열려 있는 파일을 다시 열면 그 칸으로 옮겨 갑니다. 두 문서 나란히 보기(화면 나누기)는 그대로 쓸 수 있습니다. [변경 안내](docs/CHANGES-0.6.0.md)
