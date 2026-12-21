@@ -65,6 +65,8 @@ final class AppSchemeHandler: NSObject {
         case "otf": return "font/otf"
         case "woff2": return "font/woff2"
         case "woff": return "font/woff"
+        case "md": return "text/markdown; charset=utf-8"
+        case "pdf": return "application/pdf"
         default: return "text/plain; charset=utf-8"
         }
     }
