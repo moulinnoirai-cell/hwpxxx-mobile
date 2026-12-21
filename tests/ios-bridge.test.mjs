@@ -266,11 +266,11 @@ test('project.yml and the asset sync script', () => {
   assert.match(read('ios/Hwpxxx/EditorViewController.swift'), /forResource: "offline-native-shim", withExtension: "js"/);
 });
 
-test('the iOS workflow runs only when started by hand', () => {
+test('the iOS workflow runs by hand or on the ios-initial work branch only', () => {
   const workflow = read('.github/workflows/ios.yml');
   const on = workflow.match(/^on:\n((?:[ \t]+.*\n)+)/m);
   assert.ok(on, 'on: block');
-  assert.deepEqual(on[1].trim().split('\n').map(line => line.trim()), ['workflow_dispatch:']);
+  assert.deepEqual(on[1].trim().split('\n').map(line => line.trim()), ['workflow_dispatch:', 'push:', 'branches: [ios-initial]']);
   assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
   assert.match(workflow, /-sdk iphonesimulator/);
   assert.doesNotMatch(workflow, /secrets\./);

@@ -71,7 +71,7 @@
 
 ## Mac 없이 "빌드가 되는지"만 확인하기 (GitHub Actions)
 
-이 확인은 **자동으로 돌지 않고**, 직접 눌러야만 실행됩니다.
+이 확인은 `ios-initial` 브랜치에 새 변경을 올릴 때 자동으로 돌고, 그 밖에는 직접 눌러야 실행됩니다. 직접 누르는 단추(**Run workflow**)는 이 파일이 기본 브랜치(main)에 들어간 뒤에 보입니다.
 
 1. GitHub 저장소 페이지에서 **Actions** 탭을 엽니다.
 2. 왼쪽 목록에서 **iOS build check** 를 고릅니다.
@@ -93,5 +93,5 @@
 | `ios/Hwpxxx/DocumentStore.swift`, `DraftStore.swift`, `RecentStore.swift` | 문서 폴더, 복구 자료, 최근 문서 |
 | `ios/Hwpxxx/HwpxPackage.swift` | HWPX 내용 검사(위험한 XML 차단, 크기 한도)와 저장 전 압축 정리 (Android `FileStore`와 같은 규칙) |
 | `ios/scripts/sync-web-assets.sh` | 엔진·편집기 검사 후 `app/src/main/assets` 를 앱으로 복사 |
-| `.github/workflows/ios.yml` | 수동 실행 빌드 확인 |
+| `.github/workflows/ios.yml` | 빌드 확인 (직접 실행, 또는 ios-initial 브랜치에 올릴 때) |
 | `tests/ios-bridge.test.mjs` | Mac 없이 돌릴 수 있는 검사 (`node --test tests/ios-bridge.test.mjs`) |

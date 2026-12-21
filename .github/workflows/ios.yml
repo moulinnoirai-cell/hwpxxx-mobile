@@ -1,8 +1,11 @@
 name: iOS build check
-# Manual only: Actions tab > "iOS build check" > Run workflow. It checks that the iOS app compiles for the iOS Simulator,
+# Runs by hand (Actions tab > "iOS build check" > Run workflow, once this file is on the default branch) and on pushes to the
+# ios-initial work branch only (GitHub can start a manual run only for workflows on the default branch). It checks that the iOS app compiles for the iOS Simulator,
 # in the Debug and the Release configuration (no signing, no device, nothing is published). See docs/IOS.md.
 on:
   workflow_dispatch:
+  push:
+    branches: [ios-initial]
 permissions:
   contents: read
 concurrency:
