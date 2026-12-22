@@ -1,6 +1,6 @@
 # Studio 프런트엔드 패치 (Android 편집기)
 
-Android 앱의 문서 편집 화면은 본가 **rhwp-studio**(rHWP v0.9.2) 위에 hwpxxx 패치를 얹은 것입니다. 이 저장소가 패치 시리즈 전체를 가지고 있으며
+Android 앱의 문서 편집 화면은 본가 **rhwp-studio**(rHWP v0.9.3) 위에 hwpxxx 패치를 얹은 것입니다. 이 저장소가 패치 시리즈 전체를 가지고 있으며
 (PC판은 따라가지 않습니다) 빌드 결과는 넣지 않습니다. 결과물은 `app/src/main/assets/studio/`(`.gitignore`)에 생깁니다.
 원칙: 본가와 겹치는 동작은 본가를 따르고, hwpxxx 고유 기능만 얹습니다. 새 기능은 가능하면 새 파일(`src/hwpxxx/…`)에 두고 본가 파일에는 얇은 연결만 남깁니다.
 rHWP는 MIT 라이선스이며 빌드 결과에 `LICENSE-rhwp.txt`, `THIRD_PARTY_LICENSES-rhwp.md`, `licenses/*`(번들된 npm 패키지)를 함께 싣습니다.
@@ -17,6 +17,11 @@ rHWP는 MIT 라이선스이며 빌드 결과에 `LICENSE-rhwp.txt`, `THIRD_PARTY
 | `android/0106-android-composition-baseline.patch` | 한글 조합 중 글자가 위아래로 흔들리던 문제: 깜빡이는 조합 오버레이(DOM)의 글자를 상자 가운데가 아니라 캔버스 글자와 같은 기준선(캐럿 사각형 높이의 80%)에 놓고, 왼쪽 끝에서 시작해 장평을 따르게 함. 낱말 전체를 조합 구간으로 두는 입력기(삼성 키보드 등)에서도 마지막 글자만 덮음 |
 | `android/0107-android-find-all.patch` | 모두 찾기: 찾기 대화상자의 **모두 찾기** 단추가 엔진의 `searchAllText` 결과를 목록(쪽 번호 + 앞뒤 글, 300곳까지)으로 보여 주고, 고르면 그 자리로 이동. 찾은 자리는 스크롤바 길 위에 표시하고 편집하면 다시 찾음(`src/hwpxxx/find-all.ts`) |
 | `android/0108-android-editor-input-batch.patch` | 태블릿 실사용 수정 묶음: HWPX 저장(저장 파일 확장자를 따름, 새 문서는 HWPX, 저장 창의 파일 형식 선택), 문자표 세로 스크롤, 도구 단추 뒤 화살표를 본문으로, 입력기가 캐럿 앞 낱말을 다시 조합할 때 글자 중복 방지, 범위 서식 뒤 옛 캐럿 서식 버림, 표식 없는 내부 복사 붙여넣기, 글자 색 분할 단추, 서식 없는 붙여넣기의 되돌리기 한 번 |
+| `android/0109-android-touch-editing.patch` | 손가락·펜 편집: 길게 눌러 낱말 선택, 선택 손잡이, 표 칸 블록, 개체 이동·크기 조절, 눈금자 |
+| `android/0110-android-external-pdf-open.patch` | 다른 앱에서 공유한 PDF 열기 |
+| `android/0111-android-print-host-font.patch` | 인쇄에 가져온 글꼴 사용 |
+| `android/0112-android-print-page-ranges.patch` | 인쇄 쪽 범위(여러 구간) |
+| `android/0113-android-text-edit-refresh.patch` | 글 입력 속도: v0.9.3 엔진은 한 줄짜리 문단이 아니면 글자마다 '전체 바뀜'으로 답해 보이는 쪽을 모두 두 번씩 다시 그렸음. 조판이 미뤄진 한 쪽 안의 편집은 그 쪽만 바로 그리고 나머지 쪽은 타자를 멈추면 반드시 한 번 그리며(`CanvasView`가 직접 예약), 글꼴 준비를 마친 문서는 편집한 문단만 확인함(PUA·숫자 폭 빈칸이 든 문단과 처음 쓰는 글자는 전체 확인) |
 
 `features/` → `android/` 순서(이름순)로 적용합니다. 복구(자동 저장)는 본가 방식(세션 복구 키 `RecoveryCipher`)을 따르고,
 셸의 비공개 저장소에는 봉투를 암호문 앞에 붙여 한 덩어리 바이트로 보관합니다(`src/hwpxxx/android-draft-envelope.ts`).
@@ -24,7 +29,7 @@ rHWP는 MIT 라이선스이며 빌드 결과에 `LICENSE-rhwp.txt`, `THIRD_PARTY
 
 ## 고정 값 (`config/android-studio.json`)
 
-- 본가 rHWP v0.9.2 커밋 `c5208776a4d6c53eb228ad240a5253f79934eb19` (엔진 락 `config/android-engine.json`과 같아야 함)
+- 본가 rHWP v0.9.3 커밋 `d29161a12171a8dab4982089752b25414fd2bd4f` (엔진 락 `config/android-engine.json`과 같아야 함)
 - `featurePatches` / `androidPatches`: 패치 파일 이름과 SHA-256 (목록과 파일이 어긋나면 빌드·게이트가 실패)
 - `sourcePaths`: 빌드에 쓰는 본가 경로(`rhwp-studio`, `rhwp-shared`, `vendor/npm/ajv`(`package.json` 의 `file:` 의존성), `npm/editor`(v0.9.2부터 편집기가 가져다 쓰는 저장 계약), `src/renderer/square_gradient.sksl`, 글꼴·로고·라이선스)
 - `packageLockSha256`: `rhwp-studio/package-lock.json` 해시 (`npm ci`로만 설치)

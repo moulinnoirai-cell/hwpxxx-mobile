@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "note": "The Android editor is upstream rhwp-studio (rhwp v0.9.2) plus the hwpxxx patch series in patches/rhwp-studio (features/ = editor features shared with the former PC edition, android/ = Android host integration), rebuilt by scripts/build-studio.mjs. This repository owns the whole series; the PC edition is not tracked. Keep upstream behavior where it overlaps and carry only hwpxxx-specific additions. Nothing generated is tracked.",
+  "note": "The Android editor is upstream rhwp-studio (rhwp v0.9.3) plus the hwpxxx patch series in patches/rhwp-studio (features/ = editor features shared with the former PC edition, android/ = Android host integration), rebuilt by scripts/build-studio.mjs. This repository owns the whole series; the PC edition is not tracked. Keep upstream behavior where it overlaps and carry only hwpxxx-specific additions. Nothing generated is tracked.",
   "upstream": "https://github.com/edwardkim/rhwp",
-  "upstreamTag": "v0.9.2",
-  "commit": "c5208776a4d6c53eb228ad240a5253f79934eb19",
+  "upstreamTag": "v0.9.3",
+  "commit": "d29161a12171a8dab4982089752b25414fd2bd4f",
   "engineConfig": "config/android-engine.json",
   "sourcePaths": [
     "rhwp-studio",
@@ -16,26 +16,27 @@
     "LICENSE",
     "THIRD_PARTY_LICENSES.md"
   ],
-  "packageLockSha256": "593880ca3cfa2222ff237c9d23e6c74addc4cc08300a8157bc9bb49e4b66cd05",
+  "packageLockSha256": "b9b6cef89e02a2310f441ca1d5c4eafb98c056a0fcf49cd5f8e4803d59771991",
   "featurePatchDir": "patches/rhwp-studio/features",
   "androidPatchDir": "patches/rhwp-studio/android",
   "featurePatches": {
-    "0001-hwpxxx-new-modules.patch": "8a7fe11d10dc23a31a0032f31c21163fc738ba4654767c20e6669ca6ddf90fb5",
-    "0002-hwpxxx-editor-hooks.patch": "7cb514095aff409bcafcd1b52b3fb69ec9367b17012f04f07a49d2309257cdfe"
+    "0001-hwpxxx-new-modules.patch": "e056e85863cf28eaa7b778755decd3e97bbb71a70024bb931fe618a1953e2b4a",
+    "0002-hwpxxx-editor-hooks.patch": "4b7f5e2752ede28abc581857ac06c0e6fd2b41c14964b864fb0649511cf9bcd1"
   },
   "androidPatches": {
     "0101-android-new-modules.patch": "635d150a01d18bb324773c2900ed8d1e0a3532088aa35cce053fa56b1674a5ed",
-    "0102-android-host-hooks.patch": "07ea884c5b22fd2a746b977f0197a28c1e42c9c51611b521eabbcd20be6ef141",
+    "0102-android-host-hooks.patch": "89475037d7973c3cd32f813c3b035256009a1d6dff8cd9129d37dc33a07d991f",
     "0103-android-composition-text-zoom.patch": "2b28167fc3f1aa6e3619c202210100e3ee49d5b89791aecbe272d53935ec62f4",
-    "0104-android-host-font-scan-by-name.patch": "bb14789f4ddaa48759ed55bb98d556cfa2c0b6ab6ef4567226bf2ea716906724",
-    "0105-android-doc-scrollbar.patch": "d7dd65a858e7241e8f01e3d0b38a8dd9a6fda01cd47f1e696e2209c7085cf84c",
-    "0106-android-composition-baseline.patch": "9d36c8cba80c383353a6f4c0f51a5bc5e267ceba85d9ffabe8b2764a504062a2",
+    "0104-android-host-font-scan-by-name.patch": "668552d73c1a1949b0bd7020aceff3ce8bc4147b3aea24f5bf56791f7a2829ae",
+    "0105-android-doc-scrollbar.patch": "d0c1007d9edbd18925807344d30be8419b42224c2a74e5974add8f90027df110",
+    "0106-android-composition-baseline.patch": "53d6ff3bf1a9a43345aefc3aa209badaf776cf08884141dc08401b62ceca7e17",
     "0107-android-find-all.patch": "cccba038b7579fa0ce870268e7eeffc19c24a3962e10cc558396e4d43ebf4c5f",
-    "0108-android-editor-input-batch.patch": "a78f49148425e74cd9611b680750cb9b0d6e3cea45d8e80e3c978ec6b8cfdc2d",
-    "0109-android-touch-editing.patch": "d3da990182ad2698b15df9a36cee9bb84c510cf3f7eddf72086610244925158d",
-    "0110-android-external-pdf-open.patch": "15f73fb9404a29bb368c6ba61148e861c13cb331a2267569abad44df30c2f5fa",
-    "0111-android-print-host-font.patch": "c960860d757b20304ebcfd05de32256a43cce51ebdf5d8dd6ee52e1bae66bd0b",
-    "0112-android-print-page-ranges.patch": "c7cbdbb52949f9295aa015faa90b9366f35c07ff0b10b535e9f0dbbb9621d6d6"
+    "0108-android-editor-input-batch.patch": "bb79b1e8bb88a8ce7d65542212b1fc377588bf8877841a231cc35bf755d68b1b",
+    "0109-android-touch-editing.patch": "d4684460609ac3a2f6d8c6ae282c5fec3301a406881ec1d61900a9534df684ae",
+    "0110-android-external-pdf-open.patch": "49dc192dfb4fa21b4cf6884bf9845d9d4198a6f75a807f8d60ba7d1a9558bf8c",
+    "0111-android-print-host-font.patch": "6b22e818f5f69377ef44d9d71d2a7cb3957d178dcbf9999cf7149e4ce998333b",
+    "0112-android-print-page-ranges.patch": "c7cbdbb52949f9295aa015faa90b9366f35c07ff0b10b535e9f0dbbb9621d6d6",
+    "0113-android-text-edit-refresh.patch": "cee2e8f7196a31d1f077677e86aa71884d85a994c6889c08c808085399a82592"
   },
   "base": "/studio/",
   "output": "app/src/main/assets/studio",

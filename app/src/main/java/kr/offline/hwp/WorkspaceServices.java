@@ -34,6 +34,7 @@ import javax.crypto.SecretKey;
 /** Durable repositories shared by the workspace. No Activity, WebView or document handle is retained. */
 final class WorkspaceServices {
     static final long MAX_RECOVERY_BYTES=512L*1024*1024;
+    static final String RECENT="recent";
     static final String LEGACY_OWNER_FILE="legacy-recovery-owner";
     private static final Map<String,Object> MIGRATION_LOCKS=new HashMap<>();
     private static final Object KEY_LOCK=new Object();
@@ -49,6 +50,8 @@ final class WorkspaceServices {
     private final LegacyOwnerMover legacyOwnerMover;
     private final Object stateLock=new Object(),draftLock=new Object();
     private final Object migrationLock;
+    // All Activity bindings of this workspace serialize recent catalog and permission changes here.
+    private final Object recentLock=new Object();
     private final Map<String,DraftStore> drafts=new HashMap<>();
     private PrivateStateStore privateState;
     private DraftStore legacyDrafts;
@@ -93,12 +96,92 @@ final class WorkspaceServices {
             SecretKey key=keys.get();if(key==null)throw new IOException("비공개 저장 키를 찾지 못했어요.");
             PrivateStateStore store=new PrivateStateStore(new File(filesDir,"state"),key);
             store.configure("history",HostState.MAX_HISTORY,FileStore.MAX_BYTES+HostState.MAX_META,(long)HostState.MAX_HISTORY*(FileStore.MAX_BYTES+HostState.MAX_META));
-            store.configure("recent",HostState.MAX_RECENT,32*1024,4L*1024*1024);
+            store.configure(RECENT,HostState.MAX_RECENT,32*1024,4L*1024*1024);
             privateState=store;return store;
         }catch(IOException error){throw error;}
         catch(Exception error){throw new IOException("기록을 저장하지 못했어요. 문서는 그대로예요.",error);}
         }
     }
+    interface RecentPermissions {
+        void takeRead(String uri);
+        List<RecentGrant> persisted();
+        void releaseRead(String uri);
+    }
+    static final class RecentGrant {
+        final String uri;
+        final boolean tree;
+        RecentGrant(String uri,boolean tree){this.uri=uri;this.tree=tree;}
+    }
+    interface RecentUriReader { String read(byte[] metadata)throws Exception; }
+    interface RecentMetadata { byte[] encode(String kind,String source,long openedAt)throws Exception; }
+
+    RecentDocuments recentDocuments(RecentPermissions permissions,RecentUriReader readUri){
+        return new RecentDocuments(permissions,readUri);
+    }
+
+    final class RecentDocuments {
+        private final RecentPermissions permissions;
+        private final RecentUriReader readUri;
+
+        private RecentDocuments(RecentPermissions permissions,RecentUriReader readUri){
+            this.permissions=permissions;
+            this.readUri=readUri;
+        }
+
+        void add(String fileName,String format,String path,String uri,RecentMetadata metadata)throws Exception {
+            synchronized(recentLock){
+                PrivateStateStore store=state();
+                if(fileName.isEmpty()||!format.matches("hwp|hwpx|hml|pdf"))throw new IOException("최근 문서 정보가 올바르지 않아요.");
+                FileStore.name(fileName);
+                long openedAt=System.currentTimeMillis();
+                String kind=null,source=null,key="name:"+format+":"+fileName;
+                if(path!=null){
+                    kind="path";source=path;key="path:"+path;
+                }else if(uri!=null){
+                    try{
+                        permissions.takeRead(uri);
+                        kind="uri";source=uri;key="uri:"+uri;
+                    }catch(SecurityException notPersistable){}
+                }
+                store.put(RECENT,HostState.recentId(key),metadata.encode(kind,source,openedAt),new byte[0]);
+                releaseDropped(store);
+            }
+        }
+
+        void remove(String id)throws IOException {
+            if(!HostState.validRecentId(id))throw new IOException("최근 문서 ID가 올바르지 않아요.");
+            synchronized(recentLock){
+                PrivateStateStore store=state();
+                store.delete(RECENT,id);
+                releaseDropped(store);
+            }
+        }
+
+        void clear()throws IOException {
+            synchronized(recentLock){
+                PrivateStateStore store=state();
+                store.clear(RECENT);
+                releaseDropped(store);
+            }
+        }
+
+        // Called with recentLock held so another pane cannot add a grant between the snapshot and release.
+        private void releaseDropped(PrivateStateStore store){
+            try{
+                Set<String> kept=new HashSet<>();
+                for(PrivateStateStore.Record record:store.list(RECENT)){
+                    try{
+                        String uri=readUri.read(record.meta);
+                        if(!uri.isEmpty())kept.add(uri);
+                    }catch(Exception ignored){}
+                }
+                for(RecentGrant grant:permissions.persisted()){
+                    if(!grant.tree&&!kept.contains(grant.uri))permissions.releaseRead(grant.uri);
+                }
+            }catch(Exception ignored){}
+        }
+    }
+
     private static SecretKey androidKey()throws Exception {
         synchronized(KEY_LOCK){
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);

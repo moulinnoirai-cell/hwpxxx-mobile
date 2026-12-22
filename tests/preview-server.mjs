@@ -13,6 +13,7 @@ import { WorkspaceOracle } from './workspace-oracle.mjs';
 
 const port = Number(process.argv[2] || 8765);
 const assets = new URL('../app/src/main/assets/', import.meta.url);
+const engineVersion = JSON.parse(fs.readFileSync(new URL('../config/android-engine.json', import.meta.url), 'utf8')).version;
 const sandbox = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'hwpxxx-preview-')).split(nodePath.sep).join('/');
 const volume = path.join(sandbox, 'storage');
 for (const dir of ['Documents', 'Download/업무자료', 'Pictures']) fs.mkdirSync(path.join(volume, dir), { recursive: true });
@@ -158,7 +159,7 @@ function operation(op, a, events) {
   // Same ungated set as MainActivity.UNGATED; read/scan re-check the permission for shared-storage documents below.
   if (!['status', 'release', 'scan', 'read', 'disconnectFolder', 'abortSave', 'abortPdf', 'listDrafts', 'beginDraft', 'finishDraft', 'abortDraft', 'readDraft', 'discardDraft', 'saveChunk', 'fontList', 'newDocument', 'pickFile', 'fontImport', 'fontImportFolder', 'fontRead', 'fontDelete', 'clipboardRead', 'clipboardWrite', 'startPrint', 'printPageBegin', 'printPageChunk', 'printPageEnd', 'printPageFail', 'beginPdfPage', 'finishPdfPage', 'finishPdf', 'permission', 'exit', 'beginClipboardImage', 'finishClipboardImage', 'takeOpenRequests', 'matchRecentSource', 'historyList', 'beginHistory', 'finishHistory', 'readHistory', 'deleteHistory', 'clearHistory', 'recentList', 'recentAdd', 'recentOpen', 'recentRemove', 'recentClear'].includes(op) && !permission) throw new Error('문서에 접근하려면 파일 접근을 허용해 주세요.');
   switch (op) {
-    case 'status': return { permission, connectedFolders: termux ? [{ id: 'termux-mock', name: 'Termux · hwpxxx-project', active: true }] : [], volumes: [{ path: volume, name: '내장 저장공간' }], version: '0.2.0', engine: 'rhwp 0.8.7' };
+    case 'status': return { permission, connectedFolders: termux ? [{ id: 'termux-mock', name: 'Termux · hwpxxx-project', active: true }] : [], volumes: [{ path: volume, name: '내장 저장공간' }], version: '0.2.0', engine: `rhwp ${engineVersion}` };
     case 'scan': {
       const found = [];
       const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.hwpx?$/i.test(e.name)) found.push(record(p)); } };

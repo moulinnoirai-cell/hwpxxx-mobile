@@ -123,3 +123,11 @@ test('check-upstream CLI: up-to-date, newer, and odd-week skip; the repository i
   assert.equal(j.latest,'v2.0.0');assert.equal(j.newer,true);assert.match(newer.text,/rhwp v2\.0\.0 is available/);
   assert.equal(sh(f.up,'status','--porcelain').trim(),'');
 });
+test('android.yml: the artifact the emulator and release jobs take the APK from is uploaded by complete builds only',()=>{
+  // After "Re-run failed jobs" a run holds the artifacts of both attempts: an APK-less one under the same name was picked up once.
+  const j=jobs(read('.github/workflows/android.yml'));
+  const uploads=j.build.split('\n      - ').filter(step=>step.includes('actions/upload-artifact@'));
+  const apk=uploads.filter(step=>/name: hwpxxx-android-/.test(step));
+  assert.equal(apk.length,1);assert.match(apk[0],/apk\/\*\*\/\*\.apk/);assert.doesNotMatch(apk[0],/\bif: /);assert.match(apk[0],/if-no-files-found: error/);
+  const failed=uploads.find(step=>/if: failure\(\)/.test(step));assert.match(failed,/name: failed-build-diagnostics-\$\{\{ github\.run_attempt \}\}/);
+});

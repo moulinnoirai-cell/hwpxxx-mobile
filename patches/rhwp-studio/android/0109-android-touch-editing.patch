@@ -1,8 +1,8 @@
 diff --git a/rhwp-studio/src/engine/input-handler.ts b/rhwp-studio/src/engine/input-handler.ts
-index 87087a5..8e94e0c 100644
+index c906044..d8c4a41 100644
 --- a/rhwp-studio/src/engine/input-handler.ts
 +++ b/rhwp-studio/src/engine/input-handler.ts
-@@ -67,6 +67,7 @@ import { CellBlockLetterImeGuard } from '@/command/contextual-shortcut';
+@@ -66,6 +66,7 @@ import { CellBlockLetterImeGuard } from '@/command/contextual-shortcut';
  import { DEFAULT_FORMAT_COPY_OPTIONS, type FormatCopyOptions } from '@/ui/format-copy-dialog'; // [hwpxxx]
  import { compositionCssFont, compositionOverlayTail, compositionWidthRatio } from '@/hwpxxx/composition-font'; // [hwpxxx]
  import { installClickSelection } from '@/hwpxxx/select-by-click'; // [hwpxxx]
@@ -10,7 +10,7 @@ index 87087a5..8e94e0c 100644
  import { ImeNavigationGuard } from './ime-navigation-guard';
  import { atOtherSelectedField, fieldInfoAt, selectedFieldAt, type F11Field } from './control-place';
  
-@@ -371,6 +372,7 @@ export class InputHandler {
+@@ -370,6 +371,7 @@ export class InputHandler {
  
    // 마우스 드래그 선택 상태
    private isDragging = false;
@@ -18,15 +18,15 @@ index 87087a5..8e94e0c 100644
    private dragRafId = 0; // requestAnimationFrame throttle용
    private dragAutoScrollRafId = 0;
    private dragLastClientX = 0;
-@@ -699,6 +701,7 @@ export class InputHandler {
+@@ -719,6 +721,7 @@ export class InputHandler {
      container.addEventListener('mousedown', this.onClickBound);
      container.addEventListener('dblclick', this.onDblClickBound);
      installClickSelection(this, container); // [hwpxxx] 두 번 누르면 낱말, 세 번 누르면 문단 블록
 +    this.touchEditingDispose = installTouchEditing(this, container); // [hwpxxx] 손가락·펜: 길게 눌러 낱말 선택·손잡이·개체 끌기
      container.addEventListener('contextmenu', this.onContextMenuBound);
      container.addEventListener('mousemove', this.onMouseMoveBound);
-     this.textarea.addEventListener('keydown', this.onKeyDownBound);
-@@ -4929,6 +4932,7 @@ export class InputHandler {
+     this.pointerHover = _mouse.watchPointerHover(this);
+@@ -5071,6 +5074,7 @@ export class InputHandler {
      this.textarea.remove();
      this.caret.dispose();
      this.fieldMarker.dispose();

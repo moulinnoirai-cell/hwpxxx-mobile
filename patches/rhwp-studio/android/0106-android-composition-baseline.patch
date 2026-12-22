@@ -64,10 +64,10 @@ index 3e33504..e3873a6 100644
      this.compEl.style.opacity = '1';
      this.visible = true;
 diff --git a/rhwp-studio/src/engine/input-handler.ts b/rhwp-studio/src/engine/input-handler.ts
-index 2ab39aa..187cd9f 100644
+index 9237cd4..f0340e6 100644
 --- a/rhwp-studio/src/engine/input-handler.ts
 +++ b/rhwp-studio/src/engine/input-handler.ts
-@@ -65,7 +65,7 @@ import { CaretLayoutReveal } from './caret-layout-reveal';
+@@ -64,7 +64,7 @@ import { CaretLayoutReveal } from './caret-layout-reveal';
  import { emitHeaderFooterModeChanged } from './header-footer-mode';
  import { CellBlockLetterImeGuard } from '@/command/contextual-shortcut';
  import { DEFAULT_FORMAT_COPY_OPTIONS, type FormatCopyOptions } from '@/ui/format-copy-dialog'; // [hwpxxx]
@@ -76,7 +76,7 @@ index 2ab39aa..187cd9f 100644
  import { ImeNavigationGuard } from './ime-navigation-guard';
  import { atOtherSelectedField, fieldInfoAt, selectedFieldAt, type F11Field } from './control-place';
  
-@@ -3993,7 +3993,11 @@ export class InputHandler {
+@@ -4122,7 +4122,11 @@ export class InputHandler {
        // IME 조합 중: 블랙박스 캐럿 표시
        if (this.isComposing && this.compositionAnchor && this.compositionLength > 0) {
          try {
@@ -89,11 +89,11 @@ index 2ab39aa..187cd9f 100644
            let startRect: CursorRect;
            if (this.cursor.isInHeaderFooter()) {
              const isHeader = this.cursor.headerFooterMode === 'header';
-@@ -4031,20 +4035,24 @@ export class InputHandler {
+@@ -4160,20 +4164,24 @@ export class InputHandler {
              this.caret.update(rect, zoom);
            } else {
              const charWidth = rect.x - startRect.x;
--            const text = this.textarea.value || '';
+-            const text = _text.hangulCompositionText(this.textarea.value || '', this._lastCompositionText);
 +            const text = tail.text;
              // 현재 커서 위치의 글꼴 정보
              let fontFamily = 'sans-serif';

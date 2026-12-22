@@ -1086,10 +1086,10 @@ index 0000000..c864bf2
 +});
 diff --git a/rhwp-studio/tests/hwpxxx-line-page-break.test.ts b/rhwp-studio/tests/hwpxxx-line-page-break.test.ts
 new file mode 100644
-index 0000000..4aac2ef
+index 0000000..7890a95
 --- /dev/null
 +++ b/rhwp-studio/tests/hwpxxx-line-page-break.test.ts
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,65 @@
 +// [hwpxxx] 본문 강제 줄바꿈(Shift+Enter)과 쪽 나누기(Ctrl+Enter): 한글 조합 중에도 물리 Enter 로 맞고,
 +// 본문 밖(표 칸·머리말/꼬리말·각주)에서는 쪽·단 나누기를 넣지 않으며, 조합을 먼저 확정한다.
 +import test from 'node:test';
@@ -1143,10 +1143,16 @@ index 0000000..4aac2ef
 +  for (const id of ['page:break', 'page:column-break']) {
 +    const cmd = page.slice(page.indexOf(`id: '${id}'`), page.indexOf(`id: '${id}'`) + 600);
 +    assert.match(cmd, /prepareBodyBreak\(services\.getInputHandler\(\)/, id);
-+    assert.ok(cmd.indexOf('prepareBodyBreak(') < cmd.indexOf('ih.getPosition()'), `${id}: 위치는 조합 확정 뒤에 읽는다`);
++    const read = cmd.search(/ih\.get(?:Cursor)?Position\(\)/);
++    assert.ok(read > 0 && cmd.indexOf('prepareBodyBreak(') < read, `${id}: 위치는 조합 확정 뒤에 읽는다`);
 +    assert.match(cmd, /canExecute: \(ctx\) => ctx\.hasDocument && !ctx\.isFormMode/, id);
 +  }
++  // 표 칸 안 단 나누기는 본가(#9747)가 칸 문단을 나눈다. 쪽 나누기는 본문만, 글상자·머리말·각주는 둘 다 안내만 한다.
++  assert.match(page, /prepareBodyBreak\(services\.getInputHandler\(\), '쪽 나누기'\)/);
++  assert.match(page, /prepareBodyBreak\(services\.getInputHandler\(\), '단 나누기', true\)/);
++  assert.match(helper, /!ih\.isInBodyText\(\) && !\(allowTableCell && ih\.isInTableCellText\(\)\)/);
 +  const handler = source('engine/input-handler.ts');
++  assert.match(handler, /isInTableCellText\(\): boolean \{\s+const pos = this\.cursor\.getPosition\(\);\s+return pos\.parentParaIndex !== undefined && !pos\.isTextBox\s+&& !this\.cursor\.isInHeaderFooter\(\) && !this\.cursor\.isInFootnote\(\);/);
 +  assert.match(handler, /isInBodyText\(\): boolean \{\s+return this\.cursor\.getPosition\(\)\.parentParaIndex === undefined\s+&& !this\.cursor\.isInHeaderFooter\(\) && !this\.cursor\.isInFootnote\(\);/);
 +});
 diff --git a/rhwp-studio/tests/hwpxxx-lineseg-autoreflow.test.ts b/rhwp-studio/tests/hwpxxx-lineseg-autoreflow.test.ts
@@ -1240,7 +1246,7 @@ index 0000000..d8725d2
 +});
 diff --git a/rhwp-studio/tests/hwpxxx-perf-probe.test.ts b/rhwp-studio/tests/hwpxxx-perf-probe.test.ts
 new file mode 100644
-index 0000000..3279c21
+index 0000000..7bfa093
 --- /dev/null
 +++ b/rhwp-studio/tests/hwpxxx-perf-probe.test.ts
 @@ -0,0 +1,66 @@
@@ -1301,7 +1307,7 @@ index 0000000..3279c21
 +
 +test('연결: 자동 저장의 내보내기·보호·저장소 단계와 입력 경로가 계측되고, 문서 내용은 담지 않는다', () => {
 +  const manager = source('recovery/autosave-manager.ts');
-+  assert.match(manager, /timed\('autosave\.export'/);
++  assert.match(manager, /timedAsync\('autosave\.export'/);
 +  assert.match(manager, /timedAsync\('autosave\.protect'/);
 +  assert.match(manager, /timedAsync\('autosave\.store'/);
 +  const main = source('main.ts');

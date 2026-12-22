@@ -212,7 +212,7 @@ index 0000000..d42d286
 +  };
 +}
 diff --git a/rhwp-studio/src/main.ts b/rhwp-studio/src/main.ts
-index 336fc3d..2554226 100644
+index e820dfd..cb01968 100644
 --- a/rhwp-studio/src/main.ts
 +++ b/rhwp-studio/src/main.ts
 @@ -35,6 +35,8 @@ import type { ChromeVisibility } from '@/automation/types';
@@ -224,7 +224,7 @@ index 336fc3d..2554226 100644
  import type { EditorContext, CommandServices, EditorEditMode } from '@/command/types';
  import { defaultShortcuts, matchShortcut } from '@/command/shortcut-map';
  import { handleDocumentSelectAllShortcut, isTextEditingTarget } from '@/command/document-shortcut-guard';
-@@ -798,6 +800,12 @@ async function initialize(): Promise<void> {
+@@ -819,6 +821,12 @@ async function initialize(): Promise<void> {
      );
      installMemoMarkers(container, canvasView, wasm, eventBus,
        (memoId, compose) => dispatcher.dispatch('insert:comment', { memoId, compose }));

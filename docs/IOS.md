@@ -7,17 +7,16 @@
 - 문서 열기, 새 문서, 저장, 다른 이름으로 저장, 최근 문서, 자동 복구, 다른 앱에서 "열기"로 넘겨받기가 됩니다.
 - 글꼴 가져오기, 인쇄·PDF 내보내기, 화면 나누기 등은 아직 안 됩니다. (아래 표 참고)
 - 앱을 만들려면 Mac과 Xcode가 필요합니다. Mac이 없어도 GitHub에서 "빌드가 되는지"는 확인할 수 있습니다. (맨 아래 참고)
-- 아직 실제 iPhone·iPad에서 시험하지 않은 첫 버전입니다.
+- iPad·iPhone **시뮬레이터**에서는 한글 입력, 저장, 다시 열기, 제자리 저장, 외장 키보드 단축키(Command+S)를 자동으로 시험합니다. **실제 기기**에서는 아직 시험하지 않았습니다.
 
-## Mac·시뮬레이터에서 가장 먼저 확인할 것
+## 실제 기기에서 가장 먼저 확인할 것
 
-처음 실행하면 아래 순서로 한 번 해 보세요.
+시뮬레이터 시험으로 확인하지 못하는 것 위주로 봅니다.
 
-1. 문서 **열기**
-2. **한글 입력** (받침·겹받침, 글자를 고치는 중 지우기 포함)
-3. **저장** 후 다시 열어 내용이 그대로인지 확인
-
-한글 입력(글자 조합) 처리는 Android 기준으로 맞춰 두었고, iPhone·iPad에서는 아직 시험하지 않았습니다. 그래서 이 부분이 가장 먼저 문제가 날 수 있습니다.
+1. **한글 입력**: 천지인·단모음 등 두벌식이 아닌 자판, 빠르게 칠 때, 글 중간에 끼워 넣을 때
+2. **블루투스 키보드 한글 입력**: 시뮬레이터에서는 실행에 따라 "가"로 합쳐지기도 하고 "ㄱㅏ"로 들어가기도 했습니다. 시뮬레이터의 키보드 흉내 때문인지 앱 문제인지 실제 기기로 가려야 합니다. 치면서 단축키를 섞어 쓸 때도 봅니다.
+3. 다른 앱·"파일" 앱에서 문서를 넘겨받아 열기, 큰 문서 열기와 스크롤
+4. **저장** 후 다시 열어 내용이 그대로인지 확인
 
 ## 문서는 어디에 저장되나요?
 
@@ -71,20 +70,23 @@
 
 ## Mac 없이 "빌드가 되는지"만 확인하기 (GitHub Actions)
 
-이 확인은 `ios-initial` 브랜치에 새 변경을 올릴 때 자동으로 돌고, 그 밖에는 직접 눌러야 실행됩니다. 직접 누르는 단추(**Run workflow**)는 이 파일이 기본 브랜치(main)에 들어간 뒤에 보입니다.
+이 확인은 앱에 들어가는 것(`ios/`, 편집기 파일, 엔진·편집기 고정값과 패치)이 바뀐 PR과 main 푸시에서 자동으로 돕니다. 직접 실행하려면:
 
 1. GitHub 저장소 페이지에서 **Actions** 탭을 엽니다.
 2. 왼쪽 목록에서 **iOS build check** 를 고릅니다.
 3. 오른쪽의 **Run workflow** 를 누르고, 확인할 브랜치를 고른 뒤 다시 **Run workflow** 를 누릅니다.
 4. 잠시 뒤 초록색 체크가 나오면 iPhone·iPad용 앱이 문제없이 만들어진다는 뜻입니다. 빨간색이면 단계를 눌러 오류 내용을 볼 수 있습니다.
 
-이 확인은 시뮬레이터용으로 컴파일만 해 봅니다. 서명·설치·배포는 하지 않습니다.
+이 확인은 두 가지를 합니다. 서명·설치·배포는 하지 않습니다.
+
+- 시뮬레이터용으로 앱을 컴파일합니다(Debug·Release).
+- iPad와 iPhone 시뮬레이터에서 앱을 실제로 띄워, 화면의 한글 키보드로 글을 치고(받침 이동·지우기 포함) → 저장 → 앱을 다시 켜서 열기 → 이어 쓰고 원래 파일에 저장까지 해 봅니다. 저장된 파일은 문서 엔진으로 다시 읽어 친 글과 같은지, 백업이 남았는지 확인합니다. 화면 사진은 실행 결과의 **Artifacts**(`ios-simulator-iPad`, `ios-simulator-iPhone`)에 있습니다.
 
 ## 만든 사람을 위한 메모 (구조)
 
 | 경로 | 내용 |
 |---|---|
-| `ios/project.yml` | XcodeGen 설정 (iOS 16 이상, 번들 ID `kr.offline.hwp`, 표시 이름 hwpxxx) |
+| `ios/project.yml` | XcodeGen 설정 (iOS 16.4 이상, 버전은 `app/build.gradle`과 같게, 번들 ID `kr.offline.hwp`, 표시 이름 hwpxxx) |
 | `ios/Hwpxxx/Info.plist` | "파일" 앱에 hwpxxx 폴더 보이기, 제자리 열기, HWP·HWPX·HML 문서 종류 |
 | `ios/Hwpxxx/EditorViewController.swift` | 편집 화면(WKWebView), 페이지 대화상자, 앱 전환 시 복구 저장 |
 | `ios/Hwpxxx/AppSchemeHandler.swift` | 앱 안의 편집기 파일을 `hwpxxx://localhost/` 주소로 전달 (Android와 같은 보안 헤더) |
@@ -93,5 +95,6 @@
 | `ios/Hwpxxx/DocumentStore.swift`, `DraftStore.swift`, `RecentStore.swift` | 문서 폴더, 복구 자료, 최근 문서 |
 | `ios/Hwpxxx/HwpxPackage.swift` | HWPX 내용 검사(위험한 XML 차단, 크기 한도)와 저장 전 압축 정리 (Android `FileStore`와 같은 규칙) |
 | `ios/scripts/sync-web-assets.sh` | 엔진·편집기 검사 후 `app/src/main/assets` 를 앱으로 복사 |
-| `.github/workflows/ios.yml` | 빌드 확인 (직접 실행, 또는 ios-initial 브랜치에 올릴 때) |
+| `.github/workflows/ios.yml` | 빌드 확인 (관련 파일이 바뀐 PR·main 푸시, 또는 직접 실행) |
+| `ios/HwpxxxUITests/EditorSmokeTests.swift`, `tests/ios-saved-document.mjs` | 시뮬레이터에서 앱을 실제로 쓰는 시험과, 저장된 파일의 내용 확인 |
 | `tests/ios-bridge.test.mjs` | Mac 없이 돌릴 수 있는 검사 (`node --test tests/ios-bridge.test.mjs`) |

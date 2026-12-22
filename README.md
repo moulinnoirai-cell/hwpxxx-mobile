@@ -1,6 +1,6 @@
-# hwpxxx for Android 0.6.0
+# hwpxxx 0.7.0 (Android · iPhone·iPad)
 
-개인용 오프라인 HWP/HWPX 문서 앱입니다. 앱 ID `kr.offline.hwp`, Android 11(API 30) 이상, 문서 엔진 rhwp 0.9.2(MIT).
+개인용 오프라인 HWP/HWPX 문서 앱입니다. 앱 ID `kr.offline.hwp`, Android 11(API 30) 이상, 문서 엔진 rhwp 0.9.3(MIT).
 인터넷 권한이 없고 광고·분석·원격 글꼴·외부 전송이 없습니다. 문서는 기기 안에서만 처리합니다.
 
 ## 이 저장소의 출처
@@ -22,15 +22,18 @@
 | `app/src/main/java/kr/offline/hwp/FileStore.java` | 경로 검증, 문서 검증, 원자적 저장, 백업, 이동 |
 | `app/src/main/assets/studio-host.js` | 데스크톱 편집기의 Android 파일·복구·글꼴·클립보드·인쇄 연결 |
 | `app/src/main/assets/studio/` | 고정한 데스크톱 Studio에서 생성하는 편집기 번들 (Git 제외) |
-| `config/android-studio.json`, `patches/rhwp-studio/` | 본가 rhwp-studio(v0.9.2)와 hwpxxx 패치 시리즈(편집기 기능 + Android 연결)의 빌드 고정 정보 |
+| `config/android-studio.json`, `patches/rhwp-studio/` | 본가 rhwp-studio(v0.9.3)와 hwpxxx 패치 시리즈(편집기 기능 + Android 연결)의 빌드 고정 정보 |
 | `app/src/main/assets/app.js` | 명시적으로 선택하는 기존 문서함·편집기 테스트 경로 |
 | `app/src/main/java/kr/offline/hwp/FontStore.java` | 가져온 TTF/OTF/TTC의 비공개 영구 보관·검증 |
 | `app/src/main/assets/intro.js` | 파일 접근 미허용 안내 3화면과 전환 |
 | `app/src/main/assets/library.css` | 승인 디자인에서 생성한 문서함·안내·팝업 스타일 (`scripts/make_library_css.py`) |
-| `app/src/main/assets/engine*`, `fonts/`, `icons.js` | rhwp 0.9.2, Noto Sans KR, Lucide (원래 라이선스 포함) |
+| `app/src/main/assets/engine*`, `fonts/`, `icons.js` | rhwp 0.9.3, Noto Sans KR, Lucide (원래 라이선스 포함) |
 | `design/latest-inline-fragment.html` | 승인 디자인 원본 |
 | `tests/` | FileStore JVM 시험, 브라우저 미리보기 서버, 안내 화면 타이밍 시험, rhwp 샘플 문서 |
 | `ios/` | iPhone·iPad용 첫 버전: 같은 편집기를 쓰는 iOS 앱 (빌드 방법·지원 범위: [docs/IOS.md](docs/IOS.md)) |
+
+## 0.7.0 rhwp v0.9.3 기준선
+엔진·편집기를 rhwp v0.9.3으로 옮겼습니다(손잡이로 표 전체 크기 조절, 표 칸 안 단 나누기, 글자 서식·차트·글맵시 저장 보강). 글 입력 때 다시 그리는 범위를 줄여 20쪽 문서에서 글자당 약 0.46초 걸리던 것이 0.11초가 되었습니다. 모양 복사는 언어별 글꼴을 따로 지킵니다. iPhone·iPad 앱은 최소 버전을 iOS 16.4로 바로잡고 빌드 확인을 자동화했습니다. [변경 안내](docs/CHANGES-0.7.0.md)
 
 ## 0.6.0 탭을 없애고 화면 나누기만 남김
 문서 탭을 없앴습니다. 새 문서·열기·최근 문서·파일 앱으로 연 문서는 새 탭을 만들지 않고 지금 칸에서 열며, 저장하지 않은 변경이 있으면 먼저 저장 여부를 묻습니다. 이미 열려 있는 파일을 다시 열면 그 칸으로 옮겨 갑니다. 두 문서 나란히 보기(화면 나누기)는 그대로 쓸 수 있습니다. [변경 안내](docs/CHANGES-0.6.0.md)

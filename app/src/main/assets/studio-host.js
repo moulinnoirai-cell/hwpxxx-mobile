@@ -116,8 +116,14 @@
     const inertNodes = [...document.body.children].filter(node => node !== dialog && !node.inert);
     let resolve, reject, settled = false;
     const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+    // Studio (since rhwp v0.9.3) saves on Ctrl/Cmd+S wherever the focus is: not while one of these dialogs is open.
+    const holdSave = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || (event.code !== 'KeyS' && event.key?.toLowerCase() !== 's')) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+    };
     const finish = (value, error) => {
       if (settled) return; settled = true;
+      document.removeEventListener('keydown', holdSave, true);
       dialog.close(); dialog.remove(); inertNodes.forEach(node => { node.inert = false; });
       currentDialog = null; priorFocus?.focus?.({preventScroll: true});
       error ? reject(error) : resolve(value);
@@ -125,6 +131,7 @@
     const api = {dialog, body, footer, promise, finish: value => finish(value), cancel: () => finish(null, abort()), error: error => { message.textContent = error?.message || String(error); }};
     dialog.addEventListener('cancel', event => { event.preventDefault(); api.cancel(); });
     footer.append(button('취소', api.cancel)); document.body.append(dialog); inertNodes.forEach(node => { node.inert = true; });
+    document.addEventListener('keydown', holdSave, true);
     currentDialog = api; dialog.showModal(); return api;
   }
   async function showError(error) {
@@ -136,7 +143,7 @@
   }
   function installStyles() {
     const style = element('style');
-    style.textContent = '.android-host-dialog{box-sizing:border-box;width:min(800px,94vw);max-height:90vh;padding:24px;border:1px solid #9da7b5;border-radius:10px;color:CanvasText;background:Canvas;font:14px system-ui;box-shadow:0 16px 70px #0007}.android-host-dialog::backdrop{background:#0006}.android-host-dialog h2{margin:0 0 18px;font-size:19px}.android-host-dialog button,.android-host-dialog input,.android-host-dialog select{font:inherit;padding:9px 12px;border:1px solid #a7b0be;border-radius:5px;color:CanvasText;background:Canvas}.android-host-dialog button{cursor:pointer}.android-host-dialog button:hover{background:color-mix(in srgb,Highlight 14%,Canvas)}.android-host-dialog button:focus-visible,.android-host-dialog input:focus-visible{outline:2px solid Highlight;outline-offset:2px}.android-host-body{display:grid;gap:12px}.android-host-actions,.android-host-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.android-host-list{max-height:46vh;overflow:auto;display:grid;gap:5px}.android-host-list button{text-align:left;white-space:normal;overflow-wrap:anywhere}.android-host-list small{display:block;opacity:.7}.android-host-error{color:#b33535;min-height:1.4em;white-space:pre-wrap}.android-host-path{overflow-wrap:anywhere;font-size:12px}.android-host-dialog input{box-sizing:border-box;width:100%}.android-host-notice{margin:0;padding:10px 12px;border-radius:6px;background:color-mix(in srgb,Highlight 12%,Canvas)}.android-host-file{margin:0;padding:6px 12px;opacity:.65;overflow-wrap:anywhere}.android-host-list>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.android-host-list>div>button{flex:none}.android-host-dialog button:disabled{opacity:.5;cursor:default}.android-host-dialog [hidden]{display:none}@media (pointer:coarse){.android-host-dialog button,.android-host-dialog input,.android-host-dialog select{min-height:44px}}.android-host-config{position:fixed;bottom:28px;right:8px;z-index:110;padding:4px 8px;font:12px system-ui;color:CanvasText;background:Canvas;border:1px solid #a7b0be;border-radius:5px}';
+    style.textContent = '.android-host-dialog{margin:auto;box-sizing:border-box;width:min(800px,94vw);max-height:90vh;padding:24px;border:1px solid #9da7b5;border-radius:10px;color:CanvasText;background:Canvas;font:14px system-ui;box-shadow:0 16px 70px #0007}.android-host-dialog::backdrop{background:#0006}.android-host-dialog h2{margin:0 0 18px;font-size:19px}.android-host-dialog button,.android-host-dialog input,.android-host-dialog select{font:inherit;padding:9px 12px;border:1px solid #a7b0be;border-radius:5px;color:CanvasText;background:Canvas}.android-host-dialog button{cursor:pointer}.android-host-dialog button:hover{background:color-mix(in srgb,Highlight 14%,Canvas)}.android-host-dialog button:focus-visible,.android-host-dialog input:focus-visible{outline:2px solid Highlight;outline-offset:2px}.android-host-body{display:grid;gap:12px}.android-host-actions,.android-host-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.android-host-list{max-height:46vh;overflow:auto;display:grid;gap:5px}.android-host-list button{text-align:left;white-space:normal;overflow-wrap:anywhere}.android-host-list small{display:block;opacity:.7}.android-host-error{color:#b33535;min-height:1.4em;white-space:pre-wrap}.android-host-path{overflow-wrap:anywhere;font-size:12px}.android-host-dialog input{box-sizing:border-box;width:100%}.android-host-notice{margin:0;padding:10px 12px;border-radius:6px;background:color-mix(in srgb,Highlight 12%,Canvas)}.android-host-file{margin:0;padding:6px 12px;opacity:.65;overflow-wrap:anywhere}.android-host-list>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.android-host-list>div>button{flex:none}.android-host-dialog button:disabled{opacity:.5;cursor:default}.android-host-dialog [hidden]{display:none}@media (pointer:coarse){.android-host-dialog button,.android-host-dialog input,.android-host-dialog select{min-height:44px}}.android-host-config{position:fixed;bottom:28px;right:8px;z-index:110;padding:4px 8px;font:12px system-ui;color:CanvasText;background:Canvas;border:1px solid #a7b0be;border-radius:5px}';
     style.textContent += '.android-host-format{display:block;margin:12px 0 4px;font-weight:600}';
     document.head.append(style);
   }

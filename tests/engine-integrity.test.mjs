@@ -23,6 +23,19 @@ test('the engine in this checkout is the pinned build (generated build-info.json
  for(const n of HASHED)assert.equal(i.hashes[n],sha256(fs.readFileSync(path.join(repo,ASSETS,n))),n);
 });
 test('CI and build script pins agree with the lock',()=>{assert.deepEqual(verifyPins({root:repo}).errors,[]);});
+test('Android and legacy About display the engine version from the build lock',()=>{
+ const read=file=>fs.readFileSync(path.join(repo,file),'utf8');
+ const gradle=read('app/build.gradle');
+ const activity=read('app/src/main/java/kr/offline/hwp/MainActivity.java');
+ const app=read('app/src/main/assets/app.js');
+ for(const source of [activity,app])assert.doesNotMatch(source,/\brhwp\s+0\.\d+/);
+ assert.match(gradle,/def engineLock\s*=.*\.file\('config\/android-engine\.json'\)/);
+ assert.match(gradle,/def engineVersion\s*=.*\.parseText\(providers\.fileContents\(engineLock\)\.asText\.get\(\)\)\.version/);
+ assert.match(gradle,/buildConfigField 'String', 'ENGINE_VERSION', groovy\.json\.JsonOutput\.toJson\(engineVersion\)/);
+ assert.match(activity,/"engine"\s*,\s*"rhwp "\s*\+\s*BuildConfig\.ENGINE_VERSION/);
+ assert.match(app,/state\.engineName\s*=\s*s\.engine\b/);
+ assert.match(app,/esc\(state\.engineName\s*\|\|\s*'rhwp'\)/);
+});
 test('missing build-info.json is refused (a vendor engine that was never built by the pipeline)',()=>{
  const root=copy();fs.unlinkSync(path.join(root,ASSETS,'build-info.json'));
  assert.match(errorsOf(root).join('\n'),/Missing .*build-info\.json/);
@@ -65,4 +78,11 @@ test('pin check fails when the workflow drifts from the lock',()=>{
  const root=copy();for(const f of ['.github/workflows/android.yml','scripts/build-engine.sh']){fs.mkdirSync(path.dirname(path.join(root,f)),{recursive:true});fs.copyFileSync(path.join(repo,f),path.join(root,f));}
  const wf=path.join(root,'.github/workflows/android.yml');fs.writeFileSync(wf,fs.readFileSync(wf,'utf8').replace(/ref: [0-9a-f]{40}/,'ref: '+'1'.repeat(40)));
  assert.match(verifyPins({root}).errors.join('\n'),/does not check out upstream/);
+});
+test('pin check fails when the iOS workflow drifts from the lock',()=>{
+ const root=copy(),ios='.github/workflows/ios.yml';
+ for(const f of ['.github/workflows/android.yml',ios,'scripts/build-engine.sh']){fs.mkdirSync(path.dirname(path.join(root,f)),{recursive:true});fs.copyFileSync(path.join(repo,f),path.join(root,f));}
+ assert.doesNotMatch(verifyPins({root}).errors.join('\n'),/ios\.yml/);
+ const wf=path.join(root,ios);fs.writeFileSync(wf,fs.readFileSync(wf,'utf8').replace(/ref: [0-9a-f]{40}/,'ref: '+'1'.repeat(40)));
+ assert.match(verifyPins({root}).errors.join('\n'),/ios\.yml does not check out upstream/);
 });

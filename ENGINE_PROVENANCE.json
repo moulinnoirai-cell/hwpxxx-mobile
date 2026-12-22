@@ -1,7 +1,7 @@
 {
-  "version": "0.9.2",
-  "sourceCommit": "c5208776a4d6c53eb228ad240a5253f79934eb19",
-  "note": "The engine is unmodified upstream rhwp v0.9.2 (memo API included), rebuilt by scripts/build-engine.sh with the Android WebView flags (-Ctarget-cpu=mvp, -Zbuild-std); there is no engine patch. The runtime tracked under app/src/main/assets/engine is the old 0.8.7 npm build and is only a placeholder: CI (and local builds) overwrite it with the rebuilt engine before packaging, and verifyMemoEngine rejects anything without the generated build-info.json. Generated hashes are stored in engine/build-info.json inside the APK build artifact.",
+  "version": "0.9.3",
+  "sourceCommit": "d29161a12171a8dab4982089752b25414fd2bd4f",
+  "note": "The engine is unmodified upstream rhwp v0.9.3 (memo API included), rebuilt by scripts/build-engine.sh with the Android WebView flags (-Ctarget-cpu=mvp, -Zbuild-std); there is no engine patch. The runtime tracked under app/src/main/assets/engine is the old 0.8.7 npm build and is only a placeholder: CI (and local builds) overwrite it with the rebuilt engine before packaging, and verifyMemoEngine rejects anything without the generated build-info.json. Generated hashes are stored in engine/build-info.json inside the APK build artifact.",
   "buildConfig": "config/android-engine.json",
   "upstreamBaseline": {
     "version": "0.8.7",

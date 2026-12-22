@@ -40,12 +40,15 @@ export function verifyEngine({root,assets='app/src/main/assets/engine',lock='con
 }
 
 // Pins that live outside the lock must agree with it (CI would otherwise build a different engine than the lock describes).
-export function verifyPins({root,lock='config/android-engine.json',workflow='.github/workflows/android.yml',script='scripts/build-engine.sh'}={}){
+export function verifyPins({root,lock='config/android-engine.json',workflow='.github/workflows/android.yml',iosWorkflow='.github/workflows/ios.yml',script='scripts/build-engine.sh'}={}){
  const errors=[],pinned=JSON.parse(fs.readFileSync(path.join(root,lock),'utf8'));
  const wf=fs.readFileSync(path.join(root,workflow),'utf8');
- if(!wf.includes(`ref: ${pinned.commit}`))errors.push(`${workflow} does not check out upstream ${pinned.commit}`);
- if(!wf.includes(`toolchain: '${pinned.rust}'`))errors.push(`${workflow} does not install ${pinned.rust}`);
- if(!wf.includes(`wasm-bindgen/releases/download/${pinned.wasmBindgen}/`))errors.push(`${workflow} does not install wasm-bindgen ${pinned.wasmBindgen}`);
+ // The iOS workflow builds the same engine and Studio bundle, so it must follow the same pins (checked when the file exists).
+ for(const [name,text] of [[workflow,wf],...(fs.existsSync(path.join(root,iosWorkflow))?[[iosWorkflow,fs.readFileSync(path.join(root,iosWorkflow),'utf8')]]:[])]){
+  if(!text.includes(`ref: ${pinned.commit}`))errors.push(`${name} does not check out upstream ${pinned.commit}`);
+  if(!text.includes(`toolchain: '${pinned.rust}'`))errors.push(`${name} does not install ${pinned.rust}`);
+  if(!text.includes(`wasm-bindgen/releases/download/${pinned.wasmBindgen}/`))errors.push(`${name} does not install wasm-bindgen ${pinned.wasmBindgen}`);
+ }
  if(!wf.includes('verifyMemoEngine')&&!wf.includes('assembleDebug'))errors.push('the workflow no longer builds through Gradle (verifyMemoEngine)');
  const sh=fs.readFileSync(path.join(root,script),'utf8');
  if(!sh.includes(pinned.rustFlags))errors.push(`${script} does not use ${pinned.rustFlags}`);
