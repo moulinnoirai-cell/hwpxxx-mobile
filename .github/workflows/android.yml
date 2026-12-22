@@ -215,8 +215,9 @@ jobs:
         with:
           name: android-test-fixtures
           path: .qa/fixtures/*
+      # Only a complete build may use this name: the emulator and release jobs download it by name, and after "Re-run failed jobs" they
+      # could otherwise get the APK-less artifact that a failed first attempt had left in the same run.
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: hwpxxx-android-0.3.0
           path: |
@@ -231,7 +232,18 @@ jobs:
             app/src/main/assets/studio/build-info.json
             app/src/main/assets/engine/build-info.json
           include-hidden-files: true
-          if-no-files-found: warn
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-build-diagnostics-${{ github.run_attempt }}
+          path: |
+            app/build/reports/lint-results-release.html
+            .qa/*.png
+            .qa/*.json
+            .qa/studio-*
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   emulator:
     needs: build
