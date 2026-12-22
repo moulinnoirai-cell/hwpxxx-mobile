@@ -340,12 +340,11 @@ public class WorkspaceIsolationTest {
         yes(exit.contains("requestClose(EditorSession.this,null)")&&!exit.contains("removeConfirmed(")&&!exit.contains("dispose("),"exit only asks for a guarded close of its originating session; never removes directly");
         // Cache sweep once per Activity workspace startup, never from session/new-tab code.
         yes(count(t,"sweepPdfCache()")==2&&!editorRegion.contains("sweepPdfCache()"),"PDF cache sweep runs once at startup only");
-        // Recents: grant + catalog + revoke are one transaction on the shared store.
-        for(String sig:new String[]{"private Object recentAdd(","case \"recentRemove\"","case \"recentClear\""}){
-            String body=sig.startsWith("case")?t.substring(t.indexOf(sig),t.indexOf("\n",t.indexOf(sig))):method(t,sig);
-            int sync=body.indexOf("synchronized("),release=body.indexOf("releaseDroppedRecents(");
-            yes(sync>=0&&release>sync,sig+" releases grants inside the shared-store lock");
-        }
+        // Recents mutations use the shared workspace transaction exercised in WorkspaceServicesTest.
+        yes(t.contains("recents=services.recentDocuments("),"the Activity binds recents to the shared workspace service");
+        yes(method(t,"private Object recentAdd(").contains("recents.add("),"recentAdd delegates the grant and catalog update");
+        String operation=method(t,"private Object operation(");
+        yes(operation.contains("case \"recentRemove\":recents.remove(")&&operation.contains("case \"recentClear\":recents.clear("),"recentRemove and recentClear delegate catalog and grant cleanup");
         // Save: backup and replacement share one FileStore.class critical section.
         String save=t.substring(t.indexOf("case \"finishSave\""),t.indexOf("case \"beginDraft\""));
         int lock=save.indexOf("synchronized(FileStore.class)");yes(lock>=0&&save.indexOf(".backup(")>lock&&save.indexOf("store.write(")>lock,"finishSave backup+write under one FileStore.class lock");

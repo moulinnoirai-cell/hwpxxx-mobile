@@ -8,11 +8,16 @@ def localFile = rootProject.file('local.properties')
 if (localFile.exists()) localFile.withInputStream { local.load(it) }
 def storePath = local.getProperty('release.storeFile')
 def passwordPath = local.getProperty('release.passwordFile')
+def engineLock = rootProject.layout.projectDirectory.file('config/android-engine.json')
+def engineVersion = new groovy.json.JsonSlurper().parseText(providers.fileContents(engineLock).asText.get()).version
 
 android {
     namespace 'kr.offline.hwp'
     compileSdk 35
-    defaultConfig { applicationId 'kr.offline.hwp'; minSdk 30; targetSdk 35; versionCode 14; versionName '0.6.0' }
+    defaultConfig {
+        applicationId 'kr.offline.hwp'; minSdk 30; targetSdk 35; versionCode 14; versionName '0.6.0'
+        buildConfigField 'String', 'ENGINE_VERSION', groovy.json.JsonOutput.toJson(engineVersion)
+    }
     buildFeatures { buildConfig true }
     signingConfigs {
         if (storePath && passwordPath) {

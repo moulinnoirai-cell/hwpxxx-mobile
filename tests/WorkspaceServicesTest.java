@@ -91,6 +91,7 @@ public final class WorkspaceServicesTest {
             yes(restarted.state().list("history").size()==2&&Arrays.equals(document,restarted.state().get("history","document-a").payload),"shared encrypted history persists across workspace recreation");
             yes(restarted.fonts().list().size()==1&&restarted.fonts().list().get(0).aliases.contains(faceA.get().family),"font and aliases persist without session lifetime ownership");
             for(String invalid:new String[]{"../escape","",a.toUpperCase(Locale.ROOT),"1-1-1-1-1",a+"/child"})rejects(()->services.draftStoreFor(invalid),"reject noncanonical UUID");
+            recentTransactions(root,key);
             migrate(root,key,document);
             budget(root,key,document);
             maintenance(root,key,document);
@@ -105,6 +106,97 @@ public final class WorkspaceServicesTest {
             System.out.println("WorkspaceServices: "+checks+" checks passed (injected JVM AES key; AndroidKeystore runtime not exercised)");
         }finally{try(java.util.stream.Stream<Path> paths=Files.walk(root)){paths.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.deleteIfExists(p);}catch(IOException ignored){}});}}
     }
+    private static final String DOCUMENT_URI="content://test/document/";
+    private static final String TREE_URI="content://test/tree/folder";
+
+    private static final class RecentGrants implements WorkspaceServices.RecentPermissions {
+        final Map<String,WorkspaceServices.RecentGrant> held=new ConcurrentHashMap<>();
+        final Set<String> released=ConcurrentHashMap.newKeySet();
+        Runnable afterTake=()->{};
+        String failRelease;
+
+        RecentGrants(){held.put(TREE_URI,new WorkspaceServices.RecentGrant(TREE_URI,true));}
+        @Override public void takeRead(String uri){
+            held.put(uri,new WorkspaceServices.RecentGrant(uri,false));
+            afterTake.run();
+        }
+        @Override public List<WorkspaceServices.RecentGrant> persisted(){return new ArrayList<>(held.values());}
+        @Override public void releaseRead(String uri){
+            if(uri.equals(failRelease))throw new SecurityException("injected grant release failure");
+            released.add(uri);
+            held.remove(uri);
+        }
+    }
+
+    // The activity owns JSON. The test codec stores just the URI so the JVM can run without Android JSON.
+    private static byte[] recentMetadata(String kind,String source,long openedAt){
+        return ("uri".equals(kind)?source:"").getBytes(StandardCharsets.UTF_8);
+    }
+    private static void addRecent(WorkspaceServices.RecentDocuments recents,String name)throws Exception {
+        recents.add(name+".hwp","hwp",null,DOCUMENT_URI+name,WorkspaceServicesTest::recentMetadata);
+    }
+    private static String recentId(String name){return HostState.recentId("uri:"+DOCUMENT_URI+name);}
+    private static WorkspaceServices.RecentDocuments recents(WorkspaceServices services,RecentGrants grants){
+        return services.recentDocuments(grants,meta->new String(meta,StandardCharsets.UTF_8));
+    }
+
+    private static void recentTransactions(Path root,SecretKey key)throws Exception {
+        for(boolean clear:new boolean[]{false,true}){
+            Path dir=Files.createDirectory(root.resolve(clear?"recent-clear":"recent-remove"));
+            List<File> roots=Collections.singletonList(root.toFile());
+            WorkspaceServices first=WorkspaceServices.acquire(dir.toFile(),roots,()->key);
+            WorkspaceServices second=WorkspaceServices.acquire(dir.resolve(".").toFile(),roots,()->key);
+            RecentGrants grants=new RecentGrants();
+            WorkspaceServices.RecentDocuments paneA=recents(first,grants),paneB=recents(second,grants);
+            parallel(()->addRecent(paneA,"old"),()->addRecent(paneB,"keep"));
+
+            CountDownLatch taken=new CountDownLatch(1),allowRecord=new CountDownLatch(1),mutationStarted=new CountDownLatch(1);
+            grants.afterTake=()->{
+                taken.countDown();
+                try{
+                    if(!allowRecord.await(5,TimeUnit.SECONDS))throw new AssertionError("recent write was never unblocked");
+                }catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+            };
+            ExecutorService panes=Executors.newFixedThreadPool(2);
+            try{
+                Future<?> adding=panes.submit(()->{addRecent(paneA,"new");return null;});
+                yes(taken.await(5,TimeUnit.SECONDS),"pane A has taken the grant before writing the recent record");
+                Future<?> mutating=panes.submit(()->{
+                    mutationStarted.countDown();
+                    if(clear)paneB.clear();else paneB.remove(recentId("old"));
+                    return null;
+                });
+                yes(mutationStarted.await(5,TimeUnit.SECONDS),"pane B attempted to mutate the recent catalog");
+                try{
+                    mutating.get(200,TimeUnit.MILLISECONDS);
+                    throw new AssertionError("remove/clear completed while add held an unrecorded grant");
+                }catch(TimeoutException expected){
+                    yes(grants.released.isEmpty(),"no grant is released while the add transaction is paused");
+                }
+                allowRecord.countDown();
+                adding.get(5,TimeUnit.SECONDS);
+                mutating.get(5,TimeUnit.SECONDS);
+            }finally{allowRecord.countDown();panes.shutdownNow();}
+
+            Set<String> surviving=new HashSet<>();
+            for(PrivateStateStore.Record record:first.state().list(WorkspaceServices.RECENT))surviving.add(record.id);
+            yes(surviving.equals(clear?Collections.emptySet():Set.of(recentId("keep"),recentId("new"))),"only the intended recent records are removed");
+            yes(grants.released.equals(clear?Set.of(DOCUMENT_URI+"old",DOCUMENT_URI+"keep",DOCUMENT_URI+"new"):Set.of(DOCUMENT_URI+"old")),"only dropped document grants are released");
+            yes(grants.held.keySet().equals(clear?Set.of(TREE_URI):Set.of(TREE_URI,DOCUMENT_URI+"keep",DOCUMENT_URI+"new")),"all surviving grants and the tree grant remain");
+        }
+
+        WorkspaceServices services=services(Files.createDirectory(root.resolve("recent-limit")),root,key);
+        RecentGrants grants=new RecentGrants();
+        WorkspaceServices.RecentDocuments recents=recents(services,grants);
+        for(int i=0;i<=HostState.MAX_RECENT;i++)addRecent(recents,"limit-"+i);
+        PrivateStateStore store=services.state();
+        yes(store.list(WorkspaceServices.RECENT).size()==30&&store.get(WorkspaceServices.RECENT,recentId("limit-0"))==null,"adding the 31st record evicts the oldest");
+        yes(grants.released.equals(Set.of(DOCUMENT_URI+"limit-0"))&&grants.held.size()==31&&grants.held.containsKey(TREE_URI),"eviction releases only the oldest document grant");
+        grants.failRelease=DOCUMENT_URI+"limit-1";
+        recents.remove(recentId("limit-1"));
+        yes(store.get(WorkspaceServices.RECENT,recentId("limit-1"))==null&&grants.held.containsKey(grants.failRelease),"grant release failure leaves the catalog update committed");
+    }
+
     private static void durableLegacyOwner(Path root,SecretKey key,byte[] document)throws Exception {
         Path privateDir=Files.createDirectory(root.resolve("durable-owner"));String a=UUID.randomUUID().toString(),b=UUID.randomUUID().toString();
         String conflict=DraftStore.key("preserved legacy conflict"),good=DraftStore.key("initial migrated legacy");

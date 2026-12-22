@@ -6,8 +6,9 @@ import android.content.*;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
-import android.provider.Settings;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.print.*;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -23,6 +24,8 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.json.*;
+
+import static kr.offline.hwp.WorkspaceServices.RECENT;
 
 /** One Activity owns isolated document runtimes and at most two attached panes. */
 public class MainActivity extends Activity {
@@ -59,6 +62,7 @@ public class MainActivity extends Activity {
     private WorkspaceModel workspace;
     private WorkspaceStateStore workspaceState;
     private WorkspaceServices services;
+    private WorkspaceServices.RecentDocuments recents;
     private WorkspaceRequests requests;
     private SharedPreferences pickerPreferences;
     private static final Object PICKER_COUNTER_LOCK=new Object();
@@ -86,6 +90,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->onBackPressed());
         try{
             workspaceRoots=volumeRoots();services=WorkspaceServices.acquire(getApplicationContext(),workspaceRoots);
+            recents=services.recentDocuments(recentPermissions(getContentResolver()),meta->new JSONObject(new String(meta,StandardCharsets.UTF_8)).optString("uri",""));
             workspaceState=new WorkspaceStateStore(new File(getFilesDir(),"workspace-state"));
             workspace=new WorkspaceModel();
             WorkspaceModel.State savedLayout=null;
@@ -163,6 +168,24 @@ public class MainActivity extends Activity {
         List<File> current=volumeRoots();services.refreshRoots(current);workspaceRoots=current;
         for(EditorSession editor:editors.values())editor.roots=current;
         return current;
+    }
+    private static WorkspaceServices.RecentPermissions recentPermissions(ContentResolver resolver){
+        return new WorkspaceServices.RecentPermissions(){
+            @Override public void takeRead(String uri){
+                resolver.takePersistableUriPermission(Uri.parse(uri),Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+            @Override public List<WorkspaceServices.RecentGrant> persisted(){
+                List<WorkspaceServices.RecentGrant> grants=new ArrayList<>();
+                for(UriPermission permission:resolver.getPersistedUriPermissions()){
+                    Uri uri=permission.getUri();
+                    grants.add(new WorkspaceServices.RecentGrant(uri.toString(),DocumentsContract.isTreeUri(uri)));
+                }
+                return grants;
+            }
+            @Override public void releaseRead(String uri){
+                resolver.releasePersistableUriPermission(Uri.parse(uri),Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+        };
     }
     private EditorSession activeEditor(){
         String active=workspace==null?null:workspace.activeId();
@@ -793,8 +816,8 @@ public class MainActivity extends Activity {
             case "recentList":return recentList();
             case "recentAdd":return recentAdd(a);
             case "recentOpen":return recentOpen(a);
-            case "recentRemove": {String id=a.getString("id");if(!HostState.validRecentId(id))throw new IOException("최근 문서 ID가 올바르지 않아요.");PrivateStateStore shared=state();synchronized(shared){shared.delete(RECENT,id);releaseDroppedRecents(shared);}return true;}
-            case "recentClear": {PrivateStateStore shared=state();synchronized(shared){shared.clear(RECENT);releaseDroppedRecents(shared);}return true;}
+            case "recentRemove":recents.remove(a.getString("id"));return true;
+            case "recentClear":recents.clear();return true;
             case "beginClipboardImage": {
                 if(sessions.upload!=null&&System.currentTimeMillis()-sessions.upload.started<120000)throw new IOException("저장 중이에요. 잠시 기다려 주세요.");
                 Upload u=new Upload();u.kind="clipimage";u.token=UUID.randomUUID().toString();u.length=a.getInt("length");
@@ -812,7 +835,7 @@ public class MainActivity extends Activity {
                 return true;
             }finally{sessions.upload=null;}}
             case "clipboardWrite": {String text=a.optString("text",""),html=a.optString("html","");if(!HostState.clipboardWithinLimit(text,html))throw new IOException("복사한 내용이 너무 커서 클립보드에 넣을 수 없어요. (글자·서식 합계 256KB까지)");android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);clipboard.setPrimaryClip(html.isEmpty()?ClipData.newPlainText("hwpxxx",text):ClipData.newHtmlText("hwpxxx",text,html));return true;}
-            case "status": {roots=refreshRoots();JSONArray volumes=new JSONArray();for(int i=0;i<roots.size();i++)volumes.put(obj("path",roots.get(i).getPath(),"name",i==0?"내장 저장공간":"SD 카드 · "+roots.get(i).getName()));return obj("permission",Environment.isExternalStorageManager(),"connectedFolders",termux.list(),"volumes",volumes,"version",BuildConfig.VERSION_NAME,"engine","rhwp 0.9.0");}
+            case "status": {roots=refreshRoots();JSONArray volumes=new JSONArray();for(int i=0;i<roots.size();i++)volumes.put(obj("path",roots.get(i).getPath(),"name",i==0?"내장 저장공간":"SD 카드 · "+roots.get(i).getName()));return obj("permission",Environment.isExternalStorageManager(),"connectedFolders",termux.list(),"volumes",volumes,"version",BuildConfig.VERSION_NAME,"engine","rhwp "+BuildConfig.ENGINE_VERSION);}
             case "disconnectFolder":termux.disconnect(a.getString("id"));broadcastEvent("foldersChanged",Boolean.TRUE);return true;
             case "listDirs": {
                 File dir=store.resolve(a.getString("path"));if(!dir.isDirectory()||!dir.canRead())throw new IOException("폴더를 열 수 없어요. 접근 권한을 확인해 주세요.");
@@ -969,7 +992,7 @@ public class MainActivity extends Activity {
         if(pdfStage!=null){pdfStage.delete();pdfStage=null;}
     }
     // ---- encrypted private state: document history + recent documents (PrivateStateStore, AndroidKeystore AES-256-GCM key) ----
-    private final String HISTORY="history",RECENT="recent";
+    private final String HISTORY="history";
     private PrivateStateStore state()throws IOException {return services.state();}
     private JSONObject jsonOf(byte[] bytes)throws Exception {return new JSONObject(new String(bytes,StandardCharsets.UTF_8));}
     private Object historyList()throws Exception {
@@ -1006,33 +1029,14 @@ public class MainActivity extends Activity {
     }
     /** The source is resolved natively from the host's opaque id; the page never supplies a path or URI. Sources that cannot be reopened later are stored as names only. */
     private Object recentAdd(JSONObject a)throws Exception {
-        // Grant and catalog changes are one transaction across all sessions and Activity instances.
-        synchronized(state()){
         String fileName=clip(a.optString("fileName"),240),format=a.optString("sourceFormat","hwp"),sourceId=a.optString("sourceId","");
-        if(fileName.isEmpty()||!format.matches("hwp|hwpx|hml|pdf"))throw new IOException("최근 문서 정보가 올바르지 않아요.");FileStore.name(fileName);
-        JSONObject meta=obj("fileName",fileName,"sourceFormat",format,"openedAt",System.currentTimeMillis(),"reopenable",false);String key="name:"+format+":"+fileName;
         File file=documents.get(sourceId);SelectedFile selected=selectedFiles.get(sourceId);
-        if(file!=null){meta.put("kind","path");meta.put("path",file.getPath());meta.put("reopenable",true);key="path:"+file.getPath();}
-        else if(selected!=null){
-            // A picked document can be reopened later only if the system lets us keep read access to it.
-            try{getContentResolver().takePersistableUriPermission(selected.uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);meta.put("kind","uri");meta.put("uri",selected.uri.toString());meta.put("reopenable",true);key="uri:"+selected.uri;}catch(SecurityException notPersistable){}
-        }
-        String id=HostState.recentId(key);
-        PrivateStateStore store=state();
-        // Keep the 30 newest; a dropped entry also releases the read access we kept for it.
-        store.put(RECENT,id,meta.toString().getBytes(StandardCharsets.UTF_8),new byte[0]);
-        releaseDroppedRecents(store);
+        recents.add(fileName,format,file==null?null:file.getPath(),selected==null?null:selected.uri.toString(),(kind,source,openedAt)->{
+            JSONObject meta=obj("fileName",fileName,"sourceFormat",format,"openedAt",openedAt,"reopenable",kind!=null);
+            if(kind!=null){meta.put("kind",kind);meta.put(kind,source);}
+            return meta.toString().getBytes(StandardCharsets.UTF_8);
+        });
         return true;
-        }
-    }
-    private void releaseDroppedRecents(PrivateStateStore store){
-        try{
-            Set<String> kept=new HashSet<>();for(PrivateStateStore.Record record:store.list(RECENT)){try{String uri=jsonOf(record.meta).optString("uri","");if(!uri.isEmpty())kept.add(uri);}catch(Exception ignored){}}
-            for(UriPermission permission:getContentResolver().getPersistedUriPermissions()){
-                // Only single-document grants this feature kept (never folder/tree grants such as Termux) and no longer referenced are released.
-                if(!kept.contains(permission.getUri().toString())&&!android.provider.DocumentsContract.isTreeUri(permission.getUri()))getContentResolver().releasePersistableUriPermission(permission.getUri(),Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            }
-        }catch(Exception ignored){}
     }
     private void matchRecentSource(long request,String id){
         try{
