@@ -14,7 +14,7 @@
 시뮬레이터 시험으로 확인하지 못하는 것 위주로 봅니다.
 
 1. **한글 입력**: 천지인·단모음 등 두벌식이 아닌 자판, 빠르게 칠 때, 글 중간에 끼워 넣을 때
-2. **블루투스 키보드 한글 입력**: 시뮬레이터에서는 실행에 따라 "가"로 합쳐지기도 하고 "ㄱㅏ"로 들어가기도 했습니다. 시뮬레이터의 키보드 흉내 때문인지 앱 문제인지 실제 기기로 가려야 합니다. 치면서 단축키를 섞어 쓸 때도 봅니다.
+2. 블루투스 키보드로 한글을 치면서 단축키를 섞어 쓸 때. (시뮬레이터에서 "ㄱㅏ"처럼 풀어져 들어가는 것은 앱이 아니라 시험 도구 때문입니다. 평범한 입력칸에서도 똑같습니다.)
 3. 다른 앱·"파일" 앱에서 문서를 넘겨받아 열기, 큰 문서 열기와 스크롤
 4. **저장** 후 다시 열어 내용이 그대로인지 확인
 
@@ -91,6 +91,7 @@
 | `ios/Hwpxxx/EditorViewController.swift` | 편집 화면(WKWebView), 페이지 대화상자, 앱 전환 시 복구 저장 |
 | `ios/Hwpxxx/AppSchemeHandler.swift` | 앱 안의 편집기 파일을 `hwpxxx://localhost/` 주소로 전달 (Android와 같은 보안 헤더) |
 | `ios/Hwpxxx/Shim/offline-native-shim.js` | 편집기에 `OfflineNative` 연결을 심는 작은 스크립트 |
+| `ios/Hwpxxx/Shim/tap-guard.js` | iOS가 가끔 버리는 탭(메뉴·단추가 색만 바뀌고 안 눌림)을 대신 눌러 주는 스크립트 |
 | `ios/Hwpxxx/NativeBridge.swift` | `studio-host.js` 요청 처리 (Android `MainActivity`와 같은 요청·응답 모양) |
 | `ios/Hwpxxx/DocumentStore.swift`, `DraftStore.swift`, `RecentStore.swift` | 문서 폴더, 복구 자료, 최근 문서 |
 | `ios/Hwpxxx/HwpxPackage.swift` | HWPX 내용 검사(위험한 XML 차단, 크기 한도)와 저장 전 압축 정리 (Android `FileStore`와 같은 규칙) |

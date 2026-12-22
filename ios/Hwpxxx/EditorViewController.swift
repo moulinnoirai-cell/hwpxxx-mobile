@@ -26,6 +26,11 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
         configuration.setURLSchemeHandler(AppSchemeHandler(blobs: blobs), forURLScheme: AppSchemeHandler.scheme)
         let content = WKUserContentController()
         content.addUserScript(WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Completes taps WebKit drops (see the file). The editor works without it, so a missing file is not a startup failure.
+        if let guardURL = Bundle.main.url(forResource: "tap-guard", withExtension: "js"),
+           let tapGuard = try? String(contentsOf: guardURL, encoding: .utf8) {
+            content.addUserScript(WKUserScript(source: tapGuard, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         content.add(ScriptMessageReceiver(bridge), name: NativeBridge.handlerName)
         configuration.userContentController = content
         configuration.websiteDataStore = .default()

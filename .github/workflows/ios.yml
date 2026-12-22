@@ -167,6 +167,7 @@ jobs:
           test -f "$app/Web/studio-host.js"
           ls "$app"/Web/studio/assets/rhwp_bg-*.wasm
           test -f "$app/offline-native-shim.js"
+          test -f "$app/tap-guard.js"
           plutil -p "$app/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleDisplayName|LSSupportsOpeningDocumentsInPlace|UIFileSharingEnabled'
 
   # The app itself in the simulator: the editor starts in WKWebView, Korean typed on the on-screen keyboard is composed, the
