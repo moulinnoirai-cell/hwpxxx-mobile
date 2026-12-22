@@ -1,16 +1,16 @@
 diff --git a/rhwp-studio/src/core/wasm-bridge.ts b/rhwp-studio/src/core/wasm-bridge.ts
-index e5646e1..3a3e6da 100644
+index 7dfa8c0..7d10d78 100644
 --- a/rhwp-studio/src/core/wasm-bridge.ts
 +++ b/rhwp-studio/src/core/wasm-bridge.ts
-@@ -11,6 +11,7 @@ import { CanvasFontResolutionScope } from './canvas-font-resolution-scope';
+@@ -12,6 +12,7 @@ import { CanvasFontResolutionScope } from './canvas-font-resolution-scope';
  import { MetafileFontSession, type MetafileFontDocument } from './metafile-font-session';
  import { releaseHostLayoutPrograms, hostFontLayoutEnabled, hasHostFontProvider, prepareHostFontCatalog, getHostFontState, getLocalFontState, getLocalFontEnvironmentRevision, localFontFaceKey, resolveRendererLocalFontCandidates, type LocalFontRecord } from './local-fonts';
  import { collectHostFontRequests } from './host-font-requests';
 +import { AndroidHostFontScan, documentFontFamilyNames } from '@/hwpxxx/android-host-font-scan'; // [hwpxxx-android]
- import type { CanvasMetricDocument } from './canvas-metric-session';
+ import type { BodyParagraphAddress, CanvasMetricDocument } from './canvas-metric-session';
  import { requireCharShapeRunsDocument, parseCharShapeRuns, validateCharShapeRuns } from './char-shape-runs';
  import type { CharShapeRun } from './types';
-@@ -340,6 +341,17 @@ export class WasmBridge {
+@@ -347,6 +348,17 @@ export class WasmBridge {
      this.canvasMetricDocument()?.selectCanvasMetrics(false);
    }
  
@@ -19,7 +19,7 @@ index e5646e1..3a3e6da 100644
 +    documentGeneration: () => this._documentGeneration,
 +    hostGeneration: () => getHostFontState().generation,
 +    pageCount: () => this.pageCount,
-+    pageRequests: page => withCanvasFontResolution(null, () => collectHostFontRequests(this.getPageLayerTreeObject(page))),
++    pageRequests: page => withCanvasFontResolution(null, () => collectHostFontRequests(this.getPageLayerTreeObject(page, 'screen', { forScreenReplay: true }))),
 +  });
 +
 +  onHostFontScanFound(listener: () => void): void { this.androidHostFontScan.onFound = listener; }
@@ -27,8 +27,8 @@ index e5646e1..3a3e6da 100644
 +
    async prepareCanvasMetrics(
      backend: string, isCurrent: () => boolean = () => true, editedPage: number | null = null,
-   ): Promise<boolean> {
-@@ -359,10 +371,12 @@ export class WasmBridge {
+     bodyParagraph?: BodyParagraphAddress,
+@@ -383,10 +395,12 @@ export class WasmBridge {
        await prepareHostFontCatalog();
        const catalog = getHostFontState();
        if (!current() || generation !== catalog.generation) return false;
@@ -43,7 +43,7 @@ index e5646e1..3a3e6da 100644
        const puaFontGeneration = this.canvasFontGeneration;
        if (!await this.nativePuaFonts.prepare(doc as unknown as NativePuaFontDocument | null,
          puaFontGeneration, record => this.hostCanvasFonts.isPrepared(record),
-@@ -390,6 +404,15 @@ export class WasmBridge {
+@@ -428,6 +442,15 @@ export class WasmBridge {
      return changed;
    }
  
@@ -59,7 +59,7 @@ index e5646e1..3a3e6da 100644
    private collectDocumentHostFontRequests(
      doc: HwpDocument | null, provider: number, editedPage: number | null,
    ): LocalFontRecord[] {
-@@ -426,6 +449,7 @@ export class WasmBridge {
+@@ -464,6 +487,7 @@ export class WasmBridge {
    }
  
    releaseCanvasFontResources(): void {
@@ -209,10 +209,10 @@ index 0000000..6d24889
 +  }
 +}
 diff --git a/rhwp-studio/src/main.ts b/rhwp-studio/src/main.ts
-index 4865fd3..336fc3d 100644
+index 690d557..e820dfd 100644
 --- a/rhwp-studio/src/main.ts
 +++ b/rhwp-studio/src/main.ts
-@@ -1387,6 +1387,14 @@ function setupEventListeners(): void {
+@@ -1434,6 +1434,14 @@ function setupEventListeners(): void {
        console.warn('[HostFonts] View refresh failed:', error);
      });
    });
@@ -228,10 +228,10 @@ index 4865fd3..336fc3d 100644
    eventBus.on('local-fonts-changed', (payload) => {
      const source = (payload as { source?: string } | undefined)?.source;
 diff --git a/rhwp-studio/src/view/canvas-view.ts b/rhwp-studio/src/view/canvas-view.ts
-index dd2947e..b271f0e 100644
+index 81f0969..1f503ab 100644
 --- a/rhwp-studio/src/view/canvas-view.ts
 +++ b/rhwp-studio/src/view/canvas-view.ts
-@@ -1851,6 +1851,7 @@ export class CanvasView {
+@@ -1955,6 +1955,7 @@ export class CanvasView {
      } else if (renderContext.reason !== 'text-edit') {
        this.cancelTextEditStaticLayerVerification(pageIdx);
      }

@@ -79,3 +79,10 @@ test('pin check fails when the workflow drifts from the lock',()=>{
  const wf=path.join(root,'.github/workflows/android.yml');fs.writeFileSync(wf,fs.readFileSync(wf,'utf8').replace(/ref: [0-9a-f]{40}/,'ref: '+'1'.repeat(40)));
  assert.match(verifyPins({root}).errors.join('\n'),/does not check out upstream/);
 });
+test('pin check fails when the iOS workflow drifts from the lock',()=>{
+ const root=copy(),ios='.github/workflows/ios.yml';
+ for(const f of ['.github/workflows/android.yml',ios,'scripts/build-engine.sh']){fs.mkdirSync(path.dirname(path.join(root,f)),{recursive:true});fs.copyFileSync(path.join(repo,f),path.join(root,f));}
+ assert.doesNotMatch(verifyPins({root}).errors.join('\n'),/ios\.yml/);
+ const wf=path.join(root,ios);fs.writeFileSync(wf,fs.readFileSync(wf,'utf8').replace(/ref: [0-9a-f]{40}/,'ref: '+'1'.repeat(40)));
+ assert.match(verifyPins({root}).errors.join('\n'),/ios\.yml does not check out upstream/);
+});

@@ -1,6 +1,6 @@
 # hwpxxx for Android 0.6.0
 
-개인용 오프라인 HWP/HWPX 문서 앱입니다. 앱 ID `kr.offline.hwp`, Android 11(API 30) 이상, 문서 엔진 rhwp 0.9.2(MIT).
+개인용 오프라인 HWP/HWPX 문서 앱입니다. 앱 ID `kr.offline.hwp`, Android 11(API 30) 이상, 문서 엔진 rhwp 0.9.3(MIT).
 인터넷 권한이 없고 광고·분석·원격 글꼴·외부 전송이 없습니다. 문서는 기기 안에서만 처리합니다.
 
 ## 이 저장소의 출처
@@ -22,12 +22,12 @@
 | `app/src/main/java/kr/offline/hwp/FileStore.java` | 경로 검증, 문서 검증, 원자적 저장, 백업, 이동 |
 | `app/src/main/assets/studio-host.js` | 데스크톱 편집기의 Android 파일·복구·글꼴·클립보드·인쇄 연결 |
 | `app/src/main/assets/studio/` | 고정한 데스크톱 Studio에서 생성하는 편집기 번들 (Git 제외) |
-| `config/android-studio.json`, `patches/rhwp-studio/` | 본가 rhwp-studio(v0.9.2)와 hwpxxx 패치 시리즈(편집기 기능 + Android 연결)의 빌드 고정 정보 |
+| `config/android-studio.json`, `patches/rhwp-studio/` | 본가 rhwp-studio(v0.9.3)와 hwpxxx 패치 시리즈(편집기 기능 + Android 연결)의 빌드 고정 정보 |
 | `app/src/main/assets/app.js` | 명시적으로 선택하는 기존 문서함·편집기 테스트 경로 |
 | `app/src/main/java/kr/offline/hwp/FontStore.java` | 가져온 TTF/OTF/TTC의 비공개 영구 보관·검증 |
 | `app/src/main/assets/intro.js` | 파일 접근 미허용 안내 3화면과 전환 |
 | `app/src/main/assets/library.css` | 승인 디자인에서 생성한 문서함·안내·팝업 스타일 (`scripts/make_library_css.py`) |
-| `app/src/main/assets/engine*`, `fonts/`, `icons.js` | rhwp 0.9.2, Noto Sans KR, Lucide (원래 라이선스 포함) |
+| `app/src/main/assets/engine*`, `fonts/`, `icons.js` | rhwp 0.9.3, Noto Sans KR, Lucide (원래 라이선스 포함) |
 | `design/latest-inline-fragment.html` | 승인 디자인 원본 |
 | `tests/` | FileStore JVM 시험, 브라우저 미리보기 서버, 안내 화면 타이밍 시험, rhwp 샘플 문서 |
 | `ios/` | iPhone·iPad용 첫 버전: 같은 편집기를 쓰는 iOS 앱 (빌드 방법·지원 범위: [docs/IOS.md](docs/IOS.md)) |

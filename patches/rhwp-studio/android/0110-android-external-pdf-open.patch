@@ -30,10 +30,10 @@ index 81ffda1..0cdb67c 100644
        return;
      }
 diff --git a/rhwp-studio/src/main.ts b/rhwp-studio/src/main.ts
-index 864a69b..4fc52ea 100644
+index fe3f513..924667a 100644
 --- a/rhwp-studio/src/main.ts
 +++ b/rhwp-studio/src/main.ts
-@@ -996,11 +996,12 @@ async function initialize(): Promise<void> {
+@@ -1017,11 +1017,12 @@ async function initialize(): Promise<void> {
            eventBus.emit('open-document-bytes', payload);
          },
          notifyUnsupportedFile(fileName) {

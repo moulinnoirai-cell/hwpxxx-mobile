@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: edwardkim/rhwp
-          ref: c5208776a4d6c53eb228ad240a5253f79934eb19
+          ref: d29161a12171a8dab4982089752b25414fd2bd4f
           path: .build/rhwp
           sparse-checkout: |
             rhwp-studio

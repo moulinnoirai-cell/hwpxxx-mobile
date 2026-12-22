@@ -1,8 +1,8 @@
 diff --git a/rhwp-studio/src/core/wasm-bridge.ts b/rhwp-studio/src/core/wasm-bridge.ts
-index 3a3e6da..41012f4 100644
+index 7d10d78..ef76609 100644
 --- a/rhwp-studio/src/core/wasm-bridge.ts
 +++ b/rhwp-studio/src/core/wasm-bridge.ts
-@@ -1319,7 +1319,11 @@ export class WasmBridge {
+@@ -1367,7 +1367,11 @@ export class WasmBridge {
      };
      if (typeof d.renderPageToCanvasFilteredWithProfile === 'function') {
        if (profile === 'print') {
@@ -15,7 +15,7 @@ index 3a3e6da..41012f4 100644
          return;
        }
        this.withHostPageFonts(pageNum, () => d.renderPageToCanvasFilteredWithProfile!(pageNum, canvas, scale, layerKind, profile));
-@@ -1621,20 +1625,21 @@ export class WasmBridge {
+@@ -1685,20 +1689,21 @@ export class WasmBridge {
      return this.withPortableMetrics(() => d.renderPageSvgWithProfile!(pageNum, profile));
    }
  

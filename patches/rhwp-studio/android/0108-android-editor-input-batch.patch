@@ -214,10 +214,10 @@ index 61cfd2a..4f37200 100644
    },
    {
 diff --git a/rhwp-studio/src/command/commands/format.ts b/rhwp-studio/src/command/commands/format.ts
-index edd7bd3..7340be3 100644
+index cc0f346..38fe09d 100644
 --- a/rhwp-studio/src/command/commands/format.ts
 +++ b/rhwp-studio/src/command/commands/format.ts
-@@ -256,7 +256,7 @@ export const formatCommands: CommandDef[] = [
+@@ -256,10 +256,11 @@ export const formatCommands: CommandDef[] = [
        const charProps = ih.getCharProperties();
        // 대화상자 열기 전 선택 범위를 저장 (대화상자 조작 중 선택이 풀릴 수 있음)
        const savedSel = ih.getSelection();
@@ -225,11 +225,6 @@ index edd7bd3..7340be3 100644
 +      // [hwpxxx] 블록이 없어도 창을 열고, 적용할 때 다음 입력의 캐럿 대기 서식으로 예약한다.
        const dialog = new CharShapeDialog(services.wasm, services.eventBus);
        dialog.onApply = (mods) => {
-         // fontName → fontId 변환 (WASM parse_char_shape_mods는 fontId만 인식)
-@@ -265,7 +265,8 @@ export const formatCommands: CommandDef[] = [
-           if (fontId >= 0) mods.fontId = fontId;
-           delete mods.fontName;
-         }
 -        ih.applyCharPropsToRange(savedSel.start, savedSel.end, mods);
 +        if (savedSel) ih.applyCharPropsToRange(savedSel.start, savedSel.end, mods);
 +        else ih.applyCharPropsAtCursor(mods);
@@ -237,7 +232,7 @@ index edd7bd3..7340be3 100644
        dialog.onClose = () => ih.focus();
        dialog.show(charProps);
 diff --git a/rhwp-studio/src/command/commands/table.ts b/rhwp-studio/src/command/commands/table.ts
-index 7ababb3..8aa5973 100644
+index 1fa4587..b44c8dc 100644
 --- a/rhwp-studio/src/command/commands/table.ts
 +++ b/rhwp-studio/src/command/commands/table.ts
 @@ -20,6 +20,7 @@ import {
@@ -382,10 +377,10 @@ index 8e1c300..15e0407 100644
  
    return {
 diff --git a/rhwp-studio/src/engine/command.ts b/rhwp-studio/src/engine/command.ts
-index 248bd23..9d54ab6 100644
+index 52d4477..4ca1671 100644
 --- a/rhwp-studio/src/engine/command.ts
 +++ b/rhwp-studio/src/engine/command.ts
-@@ -694,6 +694,8 @@ export class InsertTextCommand implements EditCommand {
+@@ -701,6 +701,8 @@ export class InsertTextCommand implements EditCommand {
    private lastMutationEffects: TextMutationEffects = NO_TEXT_MUTATION_EFFECTS;
    /** [#7489] 덮어쓴 입력 하나하나의 [넣은 글자, 덮은 글자]. 다시 실행할 때 입력 순서대로 되풀이한다. */
    private steps: [string, string][];
@@ -394,7 +389,7 @@ index 248bd23..9d54ab6 100644
  
    constructor(
      private position: DocumentPosition,
-@@ -708,6 +710,7 @@ export class InsertTextCommand implements EditCommand {
+@@ -715,6 +717,7 @@ export class InsertTextCommand implements EditCommand {
      private bodyLogical = false,
    ) {
      this.timestamp = timestamp ?? Date.now();
@@ -402,7 +397,7 @@ index 248bd23..9d54ab6 100644
      // #8001: 삽입 범위와 되돌리기 범위는 코어가 실제로 소비하는 문자열로 맞춘다.
      this.text = normalizeTextNewlines(text);
      this.steps = [[this.text, replacedText]];
-@@ -717,6 +720,12 @@ export class InsertTextCommand implements EditCommand {
+@@ -724,6 +727,12 @@ export class InsertTextCommand implements EditCommand {
      return this.charFormat;
    }
  
@@ -414,8 +409,8 @@ index 248bd23..9d54ab6 100644
 +
    execute(wasm: WasmBridge): DocumentPosition {
      this.lastMutationEffects = NO_TEXT_MUTATION_EFFECTS;
-     if (this.replacedText) {
-@@ -818,8 +827,17 @@ export class InsertTextCommand implements EditCommand {
+     if (!this.replacedText && !isCell(this.position)
+@@ -835,8 +844,17 @@ export class InsertTextCommand implements EditCommand {
      // 연속 위치 확인
      const expectedOffset = this.position.charOffset + charCount(this.text);
      if (other.position.charOffset !== expectedOffset) return null;
@@ -435,7 +430,7 @@ index 248bd23..9d54ab6 100644
      // 줄바꿈/탭 포함 시 병합 불가
      if (other.text.includes('\n') || other.text.includes('\t')) return null;
      // [#4162] 예약 글자 모양이 다르면 하나의 undo 단위로 묶지 않는다
-@@ -834,10 +852,15 @@ export class InsertTextCommand implements EditCommand {
+@@ -851,10 +869,15 @@ export class InsertTextCommand implements EditCommand {
        this.bodyLogical,
      );
      merged.steps = [...this.steps, ...other.steps];
@@ -451,7 +446,7 @@ index 248bd23..9d54ab6 100644
  // ─── 텍스트 삭제 명령 ─────────────────────────────────
  
  export class DeleteTextCommand implements EditCommand {
-@@ -1299,6 +1322,13 @@ export class ApplyCharFormatCommand implements EditCommand {
+@@ -1360,6 +1383,13 @@ export class ApplyCharFormatCommand implements EditCommand {
      private props: Partial<CharProperties>,
    ) {}
  
@@ -610,7 +605,7 @@ index 8610bc1..091f6ad 100644
      if (this.undoStack.length > 0) {
        const last = this.undoStack[this.undoStack.length - 1];
 diff --git a/rhwp-studio/src/engine/input-handler-keyboard.ts b/rhwp-studio/src/engine/input-handler-keyboard.ts
-index 5631007..7eaef7f 100755
+index f8cb512..58334bf 100755
 --- a/rhwp-studio/src/engine/input-handler-keyboard.ts
 +++ b/rhwp-studio/src/engine/input-handler-keyboard.ts
 @@ -483,26 +483,37 @@ function positionAfterPasteResult(pos: DocumentPosition, parsed: any): DocumentP
@@ -684,7 +679,7 @@ index 5631007..7eaef7f 100755
  /**
   * 키보드 이벤트 처리 순서:
   *
-@@ -741,39 +761,23 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -765,39 +785,23 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
    if (this._pendingChordK && !(e.isComposing || e.keyCode === 229)) {
      this._pendingChordK = false;
      const cmdId = chordMapK[chordLetter(e)];
@@ -728,7 +723,7 @@ index 5631007..7eaef7f 100755
    }
  
    // 연결선 드로잉 모드
-@@ -861,11 +865,7 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -885,11 +889,7 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
        if (!this[flag]) continue;
        this[flag] = false;
        const cmdId = map[chordLetter(e)];
@@ -741,7 +736,7 @@ index 5631007..7eaef7f 100755
      }
      // chord 2번째 키 — _pendingChordM 활성화 시 e.code 영역 영역 chordMapM lookup
      if (this._pendingChordM) {
-@@ -875,14 +875,7 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -899,14 +899,7 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
          KeyA: 'a', KeyZ: 'z', // 표 나누기/붙이기 (Ctrl+M,A / Ctrl+M,Z)
        };
        const key = codeToKey[e.code];
@@ -757,7 +752,7 @@ index 5631007..7eaef7f 100755
      }
      // 조합 중에도 e.code로 판별 가능한 기본 Ctrl/Meta 단축키는 일반 경로와 같은 dispatcher로 보낸다.
      // Ctrl+M chord는 위에서 먼저 소비하고, 매칭되지 않는 키는 기존 조합 처리로 계속 진행한다.
-@@ -890,6 +883,8 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -914,6 +907,8 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
        const cmdId = matchShortcut(e, defaultShortcuts);
        if (cmdId) {
          e.preventDefault();
@@ -766,17 +761,7 @@ index 5631007..7eaef7f 100755
          if (cmdId === 'edit:delete' && this.cursor.isInCellSelectionMode() && e.ctrlKey && !e.metaKey) {
            if (!this.cursor.isProtectedCellSelectionMode()) {
              this.clearSelectedCellBlock();
-@@ -1367,7 +1362,8 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
-       const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
-       const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-       const phase = this.cursor.getCellSelectionPhase();
--      if (phase === 2) {
-+      // [hwpxxx] F5 한 번(한 칸 선택)에서도 Shift+방향키는 블록을 넓힌다(한글과 같다). 예전에는 선택한 칸만 옮겨 갔다.
-+      if (phase === 2 || (phase === 1 && e.shiftKey)) {
-         // phase 2: 범위 확장 (anchor 고정, focus만 이동)
-         this.cursor.expandCellSelection(dr, dc);
-       } else if (phase === 3) {
-@@ -1400,6 +1396,17 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -1455,6 +1450,17 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
      if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') {
        return;
      }
@@ -794,7 +779,7 @@ index 5631007..7eaef7f 100755
      // 그 외 키 → 셀 선택 모드 종료 후 기존 처리로 넘김
      this.cursor.exitCellSelectionMode();
      this.cellSelectionRenderer?.clear();
-@@ -1445,6 +1452,13 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -1500,6 +1506,13 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
    //  한컴 UX 정합 (`feedback_visual_judgment_authority`).
    if (e.key === 'Escape') {
      e.preventDefault();
@@ -808,7 +793,7 @@ index 5631007..7eaef7f 100755
      const inCell = this.cursor.isInCell();
      const inTextBox = this.cursor.isInTextBox();
      const nestingDepth = this.cursor.nestingDepth();
-@@ -1516,7 +1530,7 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -1571,7 +1584,7 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
      case 'Enter': {
        e.preventDefault();
        if (this.isFormMode?.()) return;
@@ -817,7 +802,7 @@ index 5631007..7eaef7f 100755
        if (e.shiftKey) {
          // Shift+Enter: 강제 줄바꿈 (문단 유지, 줄만 바꿈)
          this.executeOperation({ kind: 'command', command: new InsertLineBreakCommand(this.cursor.getPosition()) });
-@@ -1555,6 +1569,16 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -1610,6 +1623,16 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
        } else { // ArrowDown
          if (vertical) moveH = 1; else moveV = 1;
        }
@@ -834,7 +819,7 @@ index 5631007..7eaef7f 100755
        if (e.shiftKey) {
          this.cursor.setAnchor();
        } else {
-@@ -1632,6 +1656,8 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
+@@ -1692,6 +1715,8 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
          this.applyHangingIndentAtCursor();
          break;
        }
@@ -843,7 +828,7 @@ index 5631007..7eaef7f 100755
        // 탭 문자 삽입 (본문·글상자 공통)
        this.executeOperation({ kind: 'command', command: new InsertTabCommand(this.cursor.getPosition()) });
        break;
-@@ -2055,9 +2081,16 @@ export function onPaste(this: any, e: ClipboardEvent): void {
+@@ -2139,9 +2164,16 @@ export function onPaste(this: any, e: ClipboardEvent): void {
      this.wasm.clipboardHasControl?.() === true &&
      !!internalClipboardText &&
      text === internalClipboardText;
@@ -861,7 +846,7 @@ index 5631007..7eaef7f 100755
  
    // 내부 복사 marker가 있으면 내부 클립보드를 사용한다.
    // 이미지 컨트롤은 브라우저가 marker 없는 plain text만 paste 이벤트에 넘기는 경우가 있어
-@@ -2159,7 +2192,7 @@ export function onPaste(this: any, e: ClipboardEvent): void {
+@@ -2243,7 +2275,7 @@ export function onPaste(this: any, e: ClipboardEvent): void {
      return;
    }
  
@@ -870,7 +855,7 @@ index 5631007..7eaef7f 100755
    pastePlainText.call(this, text, hasSelection);
  }
  
-@@ -2199,20 +2232,12 @@ function pasteHwpJsonModel(wasm: WasmBridge, p: DocumentPosition, model: string)
+@@ -2283,20 +2315,12 @@ function pasteHwpJsonModel(wasm: WasmBridge, p: DocumentPosition, model: string)
  
  /** jb: 외부 HTML 붙여넣기 본체 — 코어 정리 → pasteHtml → 실패 시 text/plain 폴백. */
  function pasteExternalHtml(this: any, html: string, text: string, hasSelection: boolean, model: string | null): void {
@@ -893,7 +878,7 @@ index 5631007..7eaef7f 100755
      const htmlForCore = sanitizeOfficeHtmlForCore(html);
      console.debug(`[paste] HTML 붙여넣기 시작: 원본 ${html.length}자 → 정리 ${htmlForCore.length}자, img ${(htmlForCore.match(/<img\b/gi) ?? []).length}개`);
      let result: string;
-@@ -2230,16 +2255,15 @@ function pasteExternalHtml(this: any, html: string, text: string, hasSelection:
+@@ -2314,16 +2338,15 @@ function pasteExternalHtml(this: any, html: string, text: string, hasSelection:
      }
      const parsed = JSON.parse(result);
      console.debug('[paste] pasteHtml 결과:', String(result).slice(0, 200));
@@ -918,32 +903,31 @@ index 5631007..7eaef7f 100755
  
  /** 클립보드의 이미지 파일을 커서 위치에 삽입한다. */
 diff --git a/rhwp-studio/src/engine/input-handler-mouse.ts b/rhwp-studio/src/engine/input-handler-mouse.ts
-index d8f8f9b..b6c9e2e 100644
+index 34a2dee..4f37e2f 100644
 --- a/rhwp-studio/src/engine/input-handler-mouse.ts
 +++ b/rhwp-studio/src/engine/input-handler-mouse.ts
-@@ -313,6 +313,8 @@ function promoteCellSelectionDragCandidate(this: any, e: MouseEvent): boolean {
- }
- 
+@@ -461,6 +461,8 @@ function promoteCellSelectionDragCandidate(this: any, e: MouseEvent): boolean {
  export function onClick(this: any, e: MouseEvent): void {
+   // 경계를 누르면 현재 표식과 커서를 그대로 크기 조절 드래그에 넘긴다.
+   this.pointerHover?.cancelPending();
 +  // [hwpxxx] 조합 중 다른 곳을 누르면 조합을 그 자리에서 확정하고 캐럿을 옮긴다(예전에는 조합이 원래 자리로 캐럿을 되돌렸다).
 +  if (this.isComposing && e.button === 0) this.finishCompositionNow?.();
    rememberHyperlinkClick(this, e);
    if ((this.wasm?.pageCount ?? 0) <= 0) {
      return;
 diff --git a/rhwp-studio/src/engine/input-handler-text.ts b/rhwp-studio/src/engine/input-handler-text.ts
-index 2967e62..014608e 100644
+index 0962cb2..5074600 100644
 --- a/rhwp-studio/src/engine/input-handler-text.ts
 +++ b/rhwp-studio/src/engine/input-handler-text.ts
-@@ -3,6 +3,8 @@
- 
+@@ -4,6 +4,7 @@
  import { fieldInfoAt } from './control-place';
+ import { CursorState } from './cursor';
  import { normalizeTextNewlines } from '../core/text-newlines';
 +import { recomposedPrefixLength } from '@/hwpxxx/ime-recompose';
-+import { CursorState } from './cursor';
  import {
    InsertTextCommand,
    DeleteTextCommand,
-@@ -35,6 +37,9 @@ import type { NavigationKeyInput } from './navigation-keymap';
+@@ -38,6 +39,9 @@ import type { NavigationKeyInput } from './navigation-keymap';
   * 실제보다 많이 지워 인접 문자를 잃는다 — [#2337-review] 가 undo/HF/FN 경로에 적용한
   * 계약을 IME 조합 경로에도 맞춘다. [#7489] 조합 뒤 캐럿 오프셋도 같은 scalar 단위다.
   */
@@ -953,7 +937,7 @@ index 2967e62..014608e 100644
  function charCount(s: string): number {
    return [...s].length;
  }
-@@ -376,7 +381,21 @@ function clearCellBlockLetterImeFollowup(this: any): void {
+@@ -379,7 +383,21 @@ function clearCellBlockLetterImeFollowup(this: any): void {
    this.resetRawTextMutationEffects();
  }
  
@@ -975,7 +959,7 @@ index 2967e62..014608e 100644
    this.compositionBodyLogical = false;
    if (this._cellBlockLetterImeGuard?.consume('compositionstart')) {
      clearCellBlockLetterImeFollowup.call(this);
-@@ -385,6 +404,8 @@ export function onCompositionStart(this: any): void {
+@@ -388,6 +406,8 @@ export function onCompositionStart(this: any): void {
  
    this.resetRawTextMutationEffects();
    this.headerFooterSelectionComposition = false;
@@ -984,7 +968,7 @@ index 2967e62..014608e 100644
    // [#7489] null = 첫 조합 글자가 들어올 때 덮어쓸 글자를 정한다. 선택을 지웠으면 덮어쓰지 않는다.
    this._compositionCovered = this.cursor.hasSelection() ? '' : null;
    // 선택 영역이 있으면 삭제 후 조합 시작
-@@ -401,7 +422,7 @@ export function onCompositionStart(this: any): void {
+@@ -404,7 +424,7 @@ export function onCompositionStart(this: any): void {
        this.textarea.value = '';
        return;
      }
@@ -993,10 +977,10 @@ index 2967e62..014608e 100644
    }
    let basePos = this.cursor.isInHeaderFooter()
      ? { ...this.cursor.getPosition(), charOffset: this.cursor.hfCharOffset }
-@@ -441,6 +462,12 @@ export function onCompositionStart(this: any): void {
+@@ -462,6 +482,12 @@ function stillAtComposition(ih: any, anchor: DocumentPosition, length: number, t
  }
  
- export function onCompositionEnd(this: any): void {
+ export function onCompositionEnd(this: any, event?: CompositionEvent): void {
 +  // [hwpxxx] finishCompositionNow() 로 이미 확정한 조합의 늦은 compositionend: 기록·유령 입력 방지 상태를 덮어쓰지 않는다.
 +  if (this._hwpxxxCompositionFinishedEarly && !this.isComposing) {
 +    this._hwpxxxCompositionFinishedEarly = false;
@@ -1006,7 +990,7 @@ index 2967e62..014608e 100644
    if (this._cellBlockLetterImeGuard?.consume('compositionend', this.textarea.value)) {
      clearCellBlockLetterImeFollowup.call(this);
      return;
-@@ -484,7 +511,9 @@ export function onCompositionEnd(this: any): void {
+@@ -517,7 +543,9 @@ export function onCompositionEnd(this: any, event?: CompositionEvent): void {
    // 더블 자음 분리 방지: compositionEnd 시점에 조합 완료된 텍스트 기억
    // 직후 유령 input 이벤트에서 동일 텍스트가 오면 무시
    this._lastComposedText = (finalLength > 0 && this._lastCompositionText) ? this._lastCompositionText : '';
@@ -1016,9 +1000,9 @@ index 2967e62..014608e 100644
    // 조합 중 WASM 직접 호출로 이미 문서에 삽입된 텍스트를
    // Command로 기록하여 Undo 가능하게 한다.
    // [Task #2337] 머리말/꼬리말·각주 모드도 이제 기록한다(본문 스냅샷 undo 의 무언 파괴 차단).
-@@ -569,6 +598,11 @@ export function getTextAt(this: any, pos: DocumentPosition, count: number): stri
+@@ -670,6 +698,11 @@ function applyIOSBufferCorrection(this: any, value: string): void {
  
- export function onInput(this: any, e?: InputEvent): void {
+ export function onInput(this: any, e?: InputEvent, committed?: string): void {
    if (!this.active) return;
 +  // [hwpxxx] 잠긴 문서에는 조합·일반 입력을 넣지 않는다(예전에는 조합 경로만 잠금 검사를 거치지 않아 한글이 계속 들어갔다).
 +  if (editingLocked.call(this)) {
@@ -1028,7 +1012,7 @@ index 2967e62..014608e 100644
  
    if (this._cellBlockLetterImeGuard?.consume('input', this.textarea.value)) {
      e?.preventDefault();
-@@ -576,6 +610,12 @@ export function onInput(this: any, e?: InputEvent): void {
+@@ -677,6 +710,12 @@ export function onInput(this: any, e?: InputEvent, committed?: string): void {
      return;
    }
  
@@ -1038,10 +1022,10 @@ index 2967e62..014608e 100644
 +  if (!this.isComposing && e?.isComposing === true && e.inputType === 'insertCompositionText') {
 +    onCompositionStart.call(this);
 +  }
-   const text = normalizeTextNewlines(this.textarea.value);
-   // const inputType = e?.inputType ?? 'unknown';
-   // const inputData = e?.data ?? '';
-@@ -606,6 +646,30 @@ export function onInput(this: any, e?: InputEvent): void {
+   const value = normalizeTextNewlines(this.textarea.value);
+   const text = committed ?? (this.isComposing && this.compositionAnchor && !this._isIOS
+     && e?.inputType === 'insertCompositionText' ? hangulCompositionText(value, e.data) : value);
+@@ -717,6 +756,30 @@ export function onInput(this: any, e?: InputEvent, committed?: string): void {
        }
        this.compositionLength += charCount(this._compositionCovered);
      }
@@ -1072,7 +1056,7 @@ index 2967e62..014608e 100644
      // [#7489] 덮은 글자 뒤 캐럿이 누름틀 시작에 서면 그 누름틀이 활성화된다. 앵커가 누름틀 밖이면
      // replace 전마다 해제해, 지웠다 다시 넣는 조합 글자가 누름틀 안으로 끌려가지 않게 한다.
      if (this._compositionCovered && this._compositionOutsideField) this.wasm.clearActiveField();
-@@ -745,7 +809,9 @@ export function onInput(this: any, e?: InputEvent): void {
+@@ -876,7 +939,9 @@ export function onInput(this: any, e?: InputEvent, committed?: string): void {
  
    // 더블 자음 분리 방지: compositionEnd 직후 유령 input 이벤트 감지
    // 각주/머리말꼬리말 모드에서 조합 완료 직후 동일 텍스트가 오면 무시
@@ -1083,7 +1067,7 @@ index 2967e62..014608e 100644
      this._lastComposedText = '';
      this.textarea.value = '';
      return;
-@@ -813,7 +879,7 @@ export function onInput(this: any, e?: InputEvent): void {
+@@ -944,7 +1009,7 @@ export function onInput(this: any, e?: InputEvent, committed?: string): void {
    // 선택 영역은 삽입 모드와 똑같이 입력으로 바뀌고, 뒤 글자를 더 덮어쓰지 않는다.
    const hadSelection = this.cursor.hasSelection();
    if (hadSelection) {
@@ -1093,7 +1077,7 @@ index 2967e62..014608e 100644
      refreshClickHereGuide = this.isClickHereGuidePosition?.(insertPos) === true;
    }
 diff --git a/rhwp-studio/src/engine/input-handler.ts b/rhwp-studio/src/engine/input-handler.ts
-index 187cd9f..87087a5 100644
+index b66836e..03dc587 100644
 --- a/rhwp-studio/src/engine/input-handler.ts
 +++ b/rhwp-studio/src/engine/input-handler.ts
 @@ -15,7 +15,7 @@ import { resolveGlyphStartRect, isCompositionBoxRepresentable } from './line-sta
@@ -1105,7 +1089,7 @@ index 187cd9f..87087a5 100644
  import type { OperationDescriptor, ParaFormatTarget, RefreshPolicy, TextMutationEffects, EditCommand, EditContext, HeaderFooterSelectionSnapshot, FormValueTarget } from './command';
  import { excludedCellKey, paraFormatTargetsForCellBlock, positionInParentCell, readTableCellInfosByPath, withCellPathTarget } from './cell-block-format';
  import type { SelectedCellBlock } from './cell-block-format';
-@@ -66,6 +66,7 @@ import { emitHeaderFooterModeChanged } from './header-footer-mode';
+@@ -65,6 +65,7 @@ import { emitHeaderFooterModeChanged } from './header-footer-mode';
  import { CellBlockLetterImeGuard } from '@/command/contextual-shortcut';
  import { DEFAULT_FORMAT_COPY_OPTIONS, type FormatCopyOptions } from '@/ui/format-copy-dialog'; // [hwpxxx]
  import { compositionCssFont, compositionOverlayTail, compositionWidthRatio } from '@/hwpxxx/composition-font'; // [hwpxxx]
@@ -1113,15 +1097,15 @@ index 187cd9f..87087a5 100644
  import { ImeNavigationGuard } from './ime-navigation-guard';
  import { atOtherSelectedField, fieldInfoAt, selectedFieldAt, type F11Field } from './control-place';
  
-@@ -697,6 +698,7 @@ export class InputHandler {
+@@ -717,6 +718,7 @@ export class InputHandler {
  
      container.addEventListener('mousedown', this.onClickBound);
      container.addEventListener('dblclick', this.onDblClickBound);
 +    installClickSelection(this, container); // [hwpxxx] 두 번 누르면 낱말, 세 번 누르면 문단 블록
      container.addEventListener('contextmenu', this.onContextMenuBound);
      container.addEventListener('mousemove', this.onMouseMoveBound);
-     this.textarea.addEventListener('keydown', this.onKeyDownBound);
-@@ -2178,6 +2180,7 @@ export class InputHandler {
+     this.pointerHover = _mouse.watchPointerHover(this);
+@@ -2218,6 +2220,7 @@ export class InputHandler {
        // F5 블록에서 Ctrl+클릭으로 모든 셀을 제외한 경우다. 빈 블록을 일반 텍스트
        // 선택 없음으로 fallback하면 앵커 셀 하나를 바꾸므로, history도 만들지 않고 끝낸다.
        if (block.cellIndices.length === 0) return;
@@ -1129,7 +1113,7 @@ index 187cd9f..87087a5 100644
        this.applyCharFormatToCellBlock(block, props);
        return;
      }
-@@ -2187,12 +2190,22 @@ export class InputHandler {
+@@ -2227,12 +2230,22 @@ export class InputHandler {
      const sel = this.getNonEmptySelection();
      if (!sel) {
        this.stagePendingCharShape(props);
@@ -1152,7 +1136,7 @@ index 187cd9f..87087a5 100644
    private applyCharFormatInHeaderFooterSelection(props: Partial<CharProperties>): boolean {
      const ordered = this.getNonEmptyHeaderFooterSelection();
      if (!ordered) return false;
-@@ -2259,6 +2272,11 @@ export class InputHandler {
+@@ -2304,6 +2317,11 @@ export class InputHandler {
    getPendingCharShape(): Partial<CharProperties> | undefined {
      if (!this.pendingCharShape || !this.pendingCharShapeAnchor) return undefined;
      if (this.cursor.isInHeaderFooter() || this.cursor.isInFootnote()) return undefined;
@@ -1164,7 +1148,7 @@ index 187cd9f..87087a5 100644
      if (CursorState.comparePositions(this.cursor.getPosition(), this.pendingCharShapeAnchor) !== 0) {
        this.pendingCharShape = null;
        this.pendingCharShapeAnchor = null;
-@@ -2378,7 +2396,7 @@ export class InputHandler {
+@@ -2424,7 +2442,7 @@ export class InputHandler {
      const toggleBlock = this.getSelectedCellBlock();
      const current = toggleBlock && toggleBlock.cellIndices.length > 0
        ? this.getCharPropertiesAtCellBlockAnchor(toggleBlock)
@@ -1173,7 +1157,7 @@ index 187cd9f..87087a5 100644
  
      if (prop === 'emboss') {
        const newVal = !current.emboss;
-@@ -2404,7 +2422,67 @@ export class InputHandler {
+@@ -2450,7 +2468,67 @@ export class InputHandler {
        if (newVal) mods.superscript = false;
        this.applyCharFormat(mods);
      } else {
@@ -1242,7 +1226,7 @@ index 187cd9f..87087a5 100644
      }
    }
  
-@@ -2421,6 +2499,18 @@ export class InputHandler {
+@@ -2467,6 +2545,18 @@ export class InputHandler {
      return sel;
    }
  
@@ -1261,7 +1245,7 @@ index 187cd9f..87087a5 100644
    /** 커서 위치의 글자 서식을 조회한다. 선택이 있으면 선택 첫 글자, 없으면 캐럿 앞 글자 기준. */
    private getCharPropertiesAtCursor(): CharProperties {
      if (this.cursor.isInHeaderFooter()) {
-@@ -2838,7 +2928,7 @@ export class InputHandler {
+@@ -2905,7 +2995,7 @@ export class InputHandler {
    private emitCursorFormatState(): void {
      if (!this.active) return;
      try {
@@ -1270,7 +1254,7 @@ index 187cd9f..87087a5 100644
        this.eventBus.emit('cursor-format-changed', props);
      } catch {
        // 문서 없거나 위치 초과 시 무시
-@@ -3076,6 +3166,9 @@ export class InputHandler {
+@@ -3145,6 +3235,9 @@ export class InputHandler {
        // "AAAABBBBCCCC" 에서 BBBB 선택+붙여넣기 → XYZ 가 끝에 붙는다).
        // executeOperation('command') 의 moveTo·resetPreferredX 에 해당하는 최소 배선.
        const newPos = cmd.execute(this.wasm);
@@ -1280,7 +1264,7 @@ index 187cd9f..87087a5 100644
        this.cursor.moveTo(newPos);
        this.cursor.resetPreferredX();
      } else {
-@@ -3083,6 +3176,19 @@ export class InputHandler {
+@@ -3152,6 +3245,19 @@ export class InputHandler {
      }
    }
  
@@ -1299,8 +1283,8 @@ index 187cd9f..87087a5 100644
 +
    /** Undo 처리 */
    private handleUndo(): void {
-     this.withCommandErrorBoundary('undo', () => {
-@@ -3387,51 +3493,6 @@ export class InputHandler {
+     this.finishIOSInput();
+@@ -3458,51 +3564,6 @@ export class InputHandler {
      }
    }
  
@@ -1350,9 +1334,16 @@ index 187cd9f..87087a5 100644
 -  }
 -
    executeOperation(desc: OperationDescriptor): void {
+     if (desc.kind !== 'record') this.finishIOSInput();
      this.withCommandErrorBoundary(desc.kind === 'snapshot' ? desc.operationType : desc.command.type, () => {
-       if (!this.isOperationAllowedInEditMode(desc)) {
-@@ -3630,6 +3691,21 @@ export class InputHandler {
+@@ -3703,12 +3764,28 @@ export class InputHandler {
+ 
+   /** [hwpxxx] 저장하거나 쪽·단을 나누기 전에 진행 중인 한글 조합을 확정한다. */
+   commitComposition(): void {
++    this.finishIOSInput(); // iOS는 조합 이벤트 없이 입력 버퍼로 조합하므로 마지막 음절을 먼저 기록한다.
+     if (!this.isComposing) return;
+     // 입력창이 포커스를 잃으면 브라우저가 compositionend 를 보내 조합을 확정한다.
+     this.textarea.blur();
      this.textarea.focus({ preventScroll: true });
    }
  
@@ -1372,9 +1363,9 @@ index 187cd9f..87087a5 100644
 +  }
 +
    /** IME 조합 완료 — 조합 텍스트를 Command로 기록 */
-   private onCompositionEnd(): void {
-     _text.onCompositionEnd.call(this);
-@@ -5934,7 +6010,39 @@ export class InputHandler {
+   private onCompositionEnd(event: CompositionEvent): void {
+     _text.onCompositionEnd.call(this, event);
+@@ -6082,7 +6159,39 @@ export class InputHandler {
    performPaste(): boolean {
      if (this.editMode === 'form') return false;
      this.focusTextarea();
@@ -1415,7 +1406,18 @@ index 187cd9f..87087a5 100644
    }
  
    /** 잘라내기 (커맨드 시스템용 — 컨텍스트 메뉴/도구 상자에서 호출) */
-@@ -6348,14 +6456,14 @@ export class InputHandler {
+@@ -6402,7 +6511,9 @@ export class InputHandler {
+       if (charProps.fontIds === undefined && charProps.fontId === undefined) {
+         const families = Array.from({ length: 7 }, (_, slot) => currentCharProps.fontFamilies?.[slot] ?? currentCharProps.fontFamily ?? null);
+         const fontSlotIds = this.wasm.resolveFontSlotIds(families);
+-        if (fontSlotIds) charProps.fontSlotIds = fontSlotIds;
++        // 캐럿 대기 서식으로 고른 글꼴이 있으면 그 언어 슬롯을 우선한다.
++        const staged = currentCharProps.fontSlotIds;
++        if (fontSlotIds) charProps.fontSlotIds = fontSlotIds.map((id, slot) => staged?.[slot] ?? id);
+       }
+     }
+     const paraProps = wantsPara ? normalizeFormatCopyParaProps(this.getParaProperties('spacing')) : {};
+@@ -6494,14 +6605,14 @@ export class InputHandler {
    /** 글꼴 크기 증감 (커맨드 시스템용, delta: HWPUNIT, 1pt=100) */
    adjustFontSize(delta: number): void {
      // [#4162] 선택이 없어도(캐럿만) applyCharFormat 이 캐럿 대기 서식으로 예약한다.
@@ -1432,7 +1434,7 @@ index 187cd9f..87087a5 100644
      const currentRatio = current.ratios?.[0] ?? 100;
      const nextRatio = Math.max(50, Math.min(200, Math.round(currentRatio + delta)));
      this.applyCharFormat({ ratios: Array(7).fill(nextRatio) });
-@@ -6363,7 +6471,7 @@ export class InputHandler {
+@@ -6509,7 +6620,7 @@ export class InputHandler {
  
    /** 자간 증감 (커맨드 시스템용, delta: percent point) */
    adjustCharSpacing(delta: number): void {
@@ -1441,7 +1443,7 @@ index 187cd9f..87087a5 100644
      const currentSpacing = current.spacings?.[0] ?? 0;
      const nextSpacing = Math.max(-50, Math.min(50, Math.round(currentSpacing + delta)));
      this.applyCharFormat({ spacings: Array(7).fill(nextSpacing) });
-@@ -6404,6 +6512,14 @@ export class InputHandler {
+@@ -6553,6 +6664,14 @@ export class InputHandler {
    changeOutlineLevel(delta: number): void {
      const pos = this.cursor.getPosition();
      try {
@@ -1454,9 +1456,9 @@ index 187cd9f..87087a5 100644
 +        return;
 +      }
        const inCell = pos.parentParaIndex !== undefined;
-       const currentStyle = inCell
-         ? this.wasm.getCellStyleAt(
-@@ -6434,11 +6550,11 @@ export class InputHandler {
+       const currentStyle = inCell && (pos.cellPath?.length ?? 0) > 1
+         ? this.wasm.getCellStyleAtByPath(pos.sectionIndex, pos.parentParaIndex!, JSON.stringify(pos.cellPath))
+@@ -6585,11 +6704,11 @@ export class InputHandler {
      }
    }
  
@@ -1470,7 +1472,7 @@ index 187cd9f..87087a5 100644
          // 번호 해제
          this.applyParaFormat({ headType: 'None' } as Partial<import('@/core/types').ParaProperties>);
        } else {
-@@ -6509,7 +6625,7 @@ export class InputHandler {
+@@ -6660,7 +6779,7 @@ export class InputHandler {
  
    /** 글자 모양 대화상자용: 커서 위치의 글자 서식 조회 (커맨드 시스템용) */
    getCharProperties(): CharProperties {
@@ -1479,7 +1481,7 @@ index 187cd9f..87087a5 100644
    }
  
    /** 구 WASM의 원본 간격 조회는 셀 목록을 순회하므로 간격을 표시하거나 복사할 때만 요청한다. */
-@@ -6571,10 +6687,20 @@ export class InputHandler {
+@@ -6724,10 +6843,20 @@ export class InputHandler {
      end: DocumentPosition,
      props: Partial<CharProperties>,
    ): void {
@@ -1500,7 +1502,7 @@ index 187cd9f..87087a5 100644
    /** 지정된 선택 범위에 문단 서식을 적용한다 (커맨드 시스템용) */
    applyParaPropsToRange(
      start: DocumentPosition,
-@@ -6582,6 +6708,8 @@ export class InputHandler {
+@@ -6735,6 +6864,8 @@ export class InputHandler {
      props: Partial<ParaProperties>,
    ): void {
      try {
@@ -1695,7 +1697,7 @@ index 0000000..347bc92
 +  return pos;
 +}
 diff --git a/rhwp-studio/src/main.ts b/rhwp-studio/src/main.ts
-index 2554226..864a69b 100644
+index cb01968..fe3f513 100644
 --- a/rhwp-studio/src/main.ts
 +++ b/rhwp-studio/src/main.ts
 @@ -36,6 +36,7 @@ import { PluginHostRegistry } from '@/plugin/host';
@@ -1706,7 +1708,7 @@ index 2554226..864a69b 100644
  import '@/styles/hwpxxx-scrollbar.css';
  import type { EditorContext, CommandServices, EditorEditMode } from '@/command/types';
  import { defaultShortcuts, matchShortcut } from '@/command/shortcut-map';
-@@ -807,6 +808,7 @@ async function initialize(): Promise<void> {
+@@ -828,6 +829,7 @@ async function initialize(): Promise<void> {
        marks: [{ selector: '.hwpxxx-find-hit', className: 'find' }],
      });
      installInputPerfProbes(inputHandler as unknown as Record<string, any>); // [hwpxxx] 입력 경로 시간 계측(숫자만, 기록·전송 없음)
@@ -2023,7 +2025,7 @@ index c4959ec..71dd4da 100644
 +  return a.charOffset === b.charOffset && sameContainer(a, b);
 +}
 diff --git a/rhwp-studio/src/ui/toolbar.ts b/rhwp-studio/src/ui/toolbar.ts
-index 9fd961b..300c22a 100644
+index 5d8e0e1..d34bba0 100644
 --- a/rhwp-studio/src/ui/toolbar.ts
 +++ b/rhwp-studio/src/ui/toolbar.ts
 @@ -30,6 +30,8 @@ export class Toolbar {
@@ -2035,7 +2037,7 @@ index 9fd961b..300c22a 100644
    private btnBold: HTMLButtonElement;
    private btnItalic: HTMLButtonElement;
    private btnUnderline: HTMLButtonElement;
-@@ -369,18 +371,39 @@ export class Toolbar {
+@@ -347,18 +349,39 @@ export class Toolbar {
        this.updateFontNameByLang();
      });
  
@@ -2082,7 +2084,7 @@ index 9fd961b..300c22a 100644
  
      // 크기 증감 버튼 (char-shape-dialog.ts의 fontSize 범위 100~409600과 동일한 1~4096pt로 clamp)
      this.btnSizeUp.addEventListener('mousedown', (e) => {
-@@ -388,7 +411,7 @@ export class Toolbar {
+@@ -366,7 +389,7 @@ export class Toolbar {
        const pt = parseFloat(this.fontSize.value) || 10;
        const newPt = Math.min(4096, pt + 1);
        this.fontSize.value = String(newPt);
@@ -2091,7 +2093,7 @@ index 9fd961b..300c22a 100644
      });
  
      this.btnSizeDown.addEventListener('mousedown', (e) => {
-@@ -396,25 +419,89 @@ export class Toolbar {
+@@ -374,25 +397,89 @@ export class Toolbar {
        const pt = parseFloat(this.fontSize.value) || 10;
        const newPt = Math.max(1, pt - 1);
        this.fontSize.value = String(newPt);
@@ -2192,7 +2194,7 @@ index 9fd961b..300c22a 100644
    }
  
    /** 형광펜 팔레트 설정 */
-@@ -853,7 +940,9 @@ export class Toolbar {
+@@ -831,7 +918,9 @@ export class Toolbar {
      // 글자 크기 (HWPUNIT → pt, 1pt = 100 HWPUNIT)
      if (props.fontSize !== undefined) {
        const pt = props.fontSize / 100;
@@ -2203,7 +2205,7 @@ index 9fd961b..300c22a 100644
      }
  
      // [hwpxxx] 장평·자간 — 입력 중인 칸은 덮어쓰지 않는다.
-@@ -861,10 +950,8 @@ export class Toolbar {
+@@ -839,10 +928,8 @@ export class Toolbar {
      if (this.spacingInput && document.activeElement !== this.spacingInput && props.spacings?.length) this.spacingInput.value = Math.round(props.spacings[0]) + ' %';
  
      // 글자색
