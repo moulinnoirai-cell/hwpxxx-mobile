@@ -51,20 +51,15 @@ final class EditorSmokeTests: XCTestCase {
     }
 
     /// Command+S while the last syllable typed on the on-screen keyboard is still being composed.
-    func testCommandSRightAfterOnScreenTyping() throws {
+    func testCommandSRightAfterOnScreenTyping() {
         launchEditor()
         tapPage()
         type("ㄱㅏㄴ")
-        app.typeKey("s", modifierFlags: .command)
-        let name = app.webViews.textFields["파일 이름"]
-        let opened = name.waitForExistence(timeout: 10)
-        screenshot("c1-command-s")
-        if !opened { try skipIfCommandKeyWasDropped() }
-        XCTAssertTrue(opened, "Command+S right after typing did not open the save dialog\n" + app.debugDescription)
+        XCTAssertTrue(commandSOpensSaveDialog("c1-command-s"), "Command+S right after typing did not open the save dialog\n" + app.debugDescription)
     }
 
-    /// A hardware keyboard (as with an iPad): typing, and the Command and Control shortcuts, in the Korean layout.
-    func testHardwareKeyboardShortcuts() throws {
+    /// Typing and shortcuts with a hardware keyboard (as with an iPad), in the Korean layout.
+    func testHardwareKeyboardShortcuts() {
         launchEditor()
         tapPage()
         app.typeKey("r", modifierFlags: [])
@@ -74,23 +69,23 @@ final class EditorSmokeTests: XCTestCase {
         screenshot("k2-command-a")
         app.typeKey("b", modifierFlags: .command)
         screenshot("k3-command-b")
-        let name = app.webViews.textFields["파일 이름"]
-        app.typeKey("s", modifierFlags: .command)
-        let command = name.waitForExistence(timeout: 8)
-        screenshot("k4-command-s")
-        if !command { try skipIfCommandKeyWasDropped() }
-        XCTAssertTrue(command, "Command+S did not open the save dialog\n" + app.debugDescription)
+        XCTAssertTrue(commandSOpensSaveDialog("k4-command-s"), "Command+S did not open the save dialog\n" + app.debugDescription)
     }
 
     // MARK: - Helpers
 
-    /// The simulator does not always take typeKey for a hardware keyboard: it then drops the Command key and Command+S arrives as
-    /// the plain letter ㄴ. A web page never gets text from a letter typed with Command held, so that letter in the editor's input
-    /// tells a simulator run without a hardware keyboard from an app that ignored the shortcut (which still fails the test).
-    private func skipIfCommandKeyWasDropped() throws {
-        let input = app.webViews.textViews["문서 편집 입력"].firstMatch
-        let value = input.exists ? (input.value as? String ?? "") : ""
-        try XCTSkipIf(value.hasSuffix("ㄴ"), "the simulator dropped the Command key (the input holds '\(value)')")
+    /// Presses Command+S until the save dialog is there, three times at most. While the simulator changes from the on-screen to the
+    /// hardware keyboard it loses keys: a log of the page's own key events showed either the bare letter ㄴ without Command, or
+    /// Command without the letter, and the next press arriving complete. An app that ignores the shortcut fails all three.
+    private func commandSOpensSaveDialog(_ name: String) -> Bool {
+        let field = app.webViews.textFields["파일 이름"]
+        for attempt in 1...3 {
+            app.typeKey("s", modifierFlags: .command)
+            let opened = field.waitForExistence(timeout: 8)
+            screenshot("\(name)-\(attempt)")
+            if opened { return true }
+        }
+        return false
     }
 
     private func launchEditor() {
