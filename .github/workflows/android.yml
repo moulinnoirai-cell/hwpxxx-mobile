@@ -209,8 +209,22 @@ jobs:
           python tests/dex-ui.py
           python tests/review-ui.py
           python tests/desktop-ui.py
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('build.gradle', 'settings.gradle', 'app/build.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
       - name: Build installable debug and unsigned release APKs
-        run: bash gradlew assembleDebug assembleRelease lintRelease --no-daemon
+        run: |
+          # Maven Central often answers 429 (Too Many Requests) to the shared runners. Only such download failures are tried again.
+          set -o pipefail
+          for wait in 60 180 300 0; do
+            if bash gradlew assembleDebug assembleRelease lintRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then exit 0; fi
+            if [ "$wait" = 0 ] || ! grep -qE 'Received status code (429|5[0-9][0-9])|Could not (GET|HEAD) ' "$RUNNER_TEMP/gradle.log"; then exit 1; fi
+            echo "::warning::a dependency download was refused; trying again in ${wait}s"; sleep "$wait"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: android-test-fixtures

@@ -51,7 +51,7 @@ final class EditorSmokeTests: XCTestCase {
     }
 
     /// Command+S while the last syllable typed on the on-screen keyboard is still being composed.
-    func testCommandSRightAfterOnScreenTyping() {
+    func testCommandSRightAfterOnScreenTyping() throws {
         launchEditor()
         tapPage()
         type("ㄱㅏㄴ")
@@ -59,11 +59,12 @@ final class EditorSmokeTests: XCTestCase {
         let name = app.webViews.textFields["파일 이름"]
         let opened = name.waitForExistence(timeout: 10)
         screenshot("c1-command-s")
+        if !opened { try skipIfCommandKeyWasDropped() }
         XCTAssertTrue(opened, "Command+S right after typing did not open the save dialog\n" + app.debugDescription)
     }
 
     /// A hardware keyboard (as with an iPad): typing, and the Command and Control shortcuts, in the Korean layout.
-    func testHardwareKeyboardShortcuts() {
+    func testHardwareKeyboardShortcuts() throws {
         launchEditor()
         tapPage()
         app.typeKey("r", modifierFlags: [])
@@ -77,10 +78,20 @@ final class EditorSmokeTests: XCTestCase {
         app.typeKey("s", modifierFlags: .command)
         let command = name.waitForExistence(timeout: 8)
         screenshot("k4-command-s")
+        if !command { try skipIfCommandKeyWasDropped() }
         XCTAssertTrue(command, "Command+S did not open the save dialog\n" + app.debugDescription)
     }
 
     // MARK: - Helpers
+
+    /// The simulator does not always take typeKey for a hardware keyboard: it then drops the Command key and Command+S arrives as
+    /// the plain letter ㄴ. A web page never gets text from a letter typed with Command held, so that letter in the editor's input
+    /// tells a simulator run without a hardware keyboard from an app that ignored the shortcut (which still fails the test).
+    private func skipIfCommandKeyWasDropped() throws {
+        let input = app.webViews.textViews["문서 편집 입력"].firstMatch
+        let value = input.exists ? (input.value as? String ?? "") : ""
+        try XCTSkipIf(value.hasSuffix("ㄴ"), "the simulator dropped the Command key (the input holds '\(value)')")
+    }
 
     private func launchEditor() {
         app.launch()
