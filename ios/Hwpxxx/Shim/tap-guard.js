@@ -3,11 +3,11 @@
  * page appears in between (a blinking caret, a tooltip, a repaint after typing) it can take the tap for "hover opened a menu" and
  * send nothing more: the button or menu title only gets its hover colour and has to be tapped again.
  * This script watches taps outside the document area; when no mousedown follows, it sends mousedown, mouseup and click itself, and
- * then ignores a late native set for the same tap. The document area and form fields are left alone (they need the native events
+ * then ignores one late native set for the same tap (a busy page, such as right after start, gets it after more than 0.3 s). The document area and form fields are left alone (they need the native events
  * for the caret, the keyboard and the pickers). Injected by EditorViewController at document start, main frame only. */
 (() => {
   'use strict';
-  const WAIT_MS = 300, LATE_MS = 1000, TAP_MS = 500, MOVE_PX = 10;
+  const WAIT_MS = 300, LATE_MS = 3000, TAP_MS = 500, MOVE_PX = 10;
   const LEFT_ALONE = '#scroll-container, input, select, textarea, [contenteditable], a[href], [draggable="true"]';
   let tap = null, late = null;
   const now = () => performance.now();
@@ -56,6 +56,7 @@
       if (!late) return;
       if (now() > late.until || event.target !== late.target) { late = null; return; }
       event.preventDefault(); event.stopImmediatePropagation();
+      if (type === 'click') late = null;                     // one set only: a later click is a new one (trackpad)
     }, true);
   }
 })();

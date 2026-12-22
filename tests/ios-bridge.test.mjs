@@ -130,9 +130,11 @@ test('tap guard: a dropped tap is completed once, and late native events for it 
   assert.deepEqual(page.sent, []);
   page.advance(1);
   assert.deepEqual(page.sent, PRESS);
-  page.advance(200);
+  page.advance(2500);
   for (const type of PRESS) { const event = page.emit(type); assert.ok(event.stopped && event.defaultPrevented, `late ${type}`); }
   assert.deepEqual(page.sent, PRESS);
+  // Only one set is late: a click without a touch right after it (trackpad) goes through.
+  for (const type of PRESS) assert.equal(page.emit(type).stopped, false, `trackpad ${type}`);
   // The next tap is the user's own again.
   page.down(); page.advance(60); page.up(); page.advance(35);
   for (const type of PRESS) assert.equal(page.emit(type).stopped, false, `next ${type}`);
