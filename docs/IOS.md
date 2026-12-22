@@ -18,6 +18,10 @@
 3. 다른 앱·"파일" 앱에서 문서를 넘겨받아 열기, 큰 문서 열기와 스크롤
 4. **저장** 후 다시 열어 내용이 그대로인지 확인
 
+## 알려진 문제
+
+- 드물게(시뮬레이터에서 수십 번에 한 번) 메뉴를 눌렀는데 제목 색만 바뀌고 메뉴가 열리지 않습니다. 다시 누르면 열립니다. 원인은 아직 찾지 못했고, 실제 기기에서도 생기는지 확인이 필요합니다.
+
 ## 문서는 어디에 저장되나요?
 
 - 앱 안의 **hwpxxx 폴더**에 저장됩니다. iPhone·iPad의 "파일" 앱에서 **나의 iPhone(또는 나의 iPad) > hwpxxx** 로 들어가면 보입니다.
@@ -91,7 +95,6 @@
 | `ios/Hwpxxx/EditorViewController.swift` | 편집 화면(WKWebView), 페이지 대화상자, 앱 전환 시 복구 저장 |
 | `ios/Hwpxxx/AppSchemeHandler.swift` | 앱 안의 편집기 파일을 `hwpxxx://localhost/` 주소로 전달 (Android와 같은 보안 헤더) |
 | `ios/Hwpxxx/Shim/offline-native-shim.js` | 편집기에 `OfflineNative` 연결을 심는 작은 스크립트 |
-| `ios/Hwpxxx/Shim/tap-guard.js` | iOS가 가끔 버리는 탭(메뉴·단추가 색만 바뀌고 안 눌림)을 대신 눌러 주는 스크립트 |
 | `ios/Hwpxxx/NativeBridge.swift` | `studio-host.js` 요청 처리 (Android `MainActivity`와 같은 요청·응답 모양) |
 | `ios/Hwpxxx/DocumentStore.swift`, `DraftStore.swift`, `RecentStore.swift` | 문서 폴더, 복구 자료, 최근 문서 |
 | `ios/Hwpxxx/HwpxPackage.swift` | HWPX 내용 검사(위험한 XML 차단, 크기 한도)와 저장 전 압축 정리 (Android `FileStore`와 같은 규칙) |

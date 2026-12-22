@@ -26,11 +26,6 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
         configuration.setURLSchemeHandler(AppSchemeHandler(blobs: blobs), forURLScheme: AppSchemeHandler.scheme)
         let content = WKUserContentController()
         content.addUserScript(WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        // Completes taps WebKit drops (see the file). The editor works without it, so a missing file is not a startup failure.
-        if let guardURL = Bundle.main.url(forResource: "tap-guard", withExtension: "js"),
-           let tapGuard = try? String(contentsOf: guardURL, encoding: .utf8) {
-            content.addUserScript(WKUserScript(source: tapGuard, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
         content.add(ScriptMessageReceiver(bridge), name: NativeBridge.handlerName)
         configuration.userContentController = content
         configuration.websiteDataStore = .default()
@@ -144,6 +139,9 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // Make the page the active one now. Otherwise the first tap after a start does that first and reaches the page as a press
+        // only 0.1 to 0.4 s later. (The keyboard does not come up: that takes a tap on the document.)
+        webView.becomeFirstResponder()
         bridge.event("resume", true)
     }
 

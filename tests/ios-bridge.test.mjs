@@ -84,80 +84,9 @@ test('shim: hides only the font manager button, once the document exists', () =>
   assert.equal(runShim({readyState: 'complete'}).appended.length, 1);
 });
 
-/** Runs the tap guard with a fake page: one control, a clock, and events delivered by hand. */
-function runTapGuard({closest = () => null, covered = false, connected = true} = {}) {
-  const listeners = {}, sent = [], timers = [];
-  let clock = 0;
-  const target = {nodeType: 1, isConnected: connected, closest, contains: node => node === target, dispatchEvent: event => { sent.push(event.type); emit(event.type, {isTrusted: false, target}); return true; }};
-  const other = {nodeType: 1, contains: () => false};
-  const context = {
-    performance: {now: () => clock}, Math,
-    document: {elementFromPoint: () => (covered ? other : target)},
-    MouseEvent: class { constructor(type, init) { Object.assign(this, init); this.type = type; } },
-    setTimeout: (callback, ms) => { const timer = {at: clock + ms, callback}; timers.push(timer); return timer; },
-    clearTimeout: timer => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); },
-    addEventListener: (type, callback) => { (listeners[type] ||= []).push(callback); },
-  };
-  context.window = context;
-  vm.createContext(context);
-  vm.runInContext(read('ios/Hwpxxx/Shim/tap-guard.js'), context, {filename: 'tap-guard.js'});
-  const touch = (x = 10, y = 10) => ({identifier: 1, clientX: x, clientY: y});
-  /** Returns the event so a test can see whether it was held back. */
-  function emit(type, init = {}) {
-    const event = {type, target, isTrusted: true, defaultPrevented: false, stopped: false, touches: [], changedTouches: [],
-      preventDefault() { event.defaultPrevented = true; }, stopImmediatePropagation() { event.stopped = true; }, ...init};
-    for (const callback of listeners[type] || []) callback(event);
-    return event;
-  }
-  const advance = ms => { clock += ms; for (const timer of timers.filter(item => item.at <= clock)) { timers.splice(timers.indexOf(timer), 1); timer.callback(); } };
-  const down = (x, y) => emit('touchstart', {touches: [touch(x, y)], changedTouches: [touch(x, y)]});
-  const up = init => emit('touchend', {changedTouches: [touch()], ...init});
-  return {sent, emit, advance, down, up, touch};
-}
-const PRESS = ['mousedown', 'mouseup', 'click'];
-
-test('tap guard: a tap WebKit finishes itself is left alone', () => {
-  const page = runTapGuard();
-  page.down(); page.advance(70); page.up(); page.advance(35);
-  for (const type of PRESS) assert.equal(page.emit(type).stopped, false, type);
-  page.advance(2000);
-  assert.deepEqual(page.sent, []);
-});
-
-test('tap guard: a dropped tap is completed once, and late native events for it are held back', () => {
-  const page = runTapGuard();
-  page.down(); page.advance(70); page.up(); page.advance(299);
-  assert.deepEqual(page.sent, []);
-  page.advance(1);
-  assert.deepEqual(page.sent, PRESS);
-  page.advance(2500);
-  for (const type of PRESS) { const event = page.emit(type); assert.ok(event.stopped && event.defaultPrevented, `late ${type}`); }
-  assert.deepEqual(page.sent, PRESS);
-  // Only one set is late: a click without a touch right after it (trackpad) goes through.
-  for (const type of PRESS) assert.equal(page.emit(type).stopped, false, `trackpad ${type}`);
-  // The next tap is the user's own again.
-  page.down(); page.advance(60); page.up(); page.advance(35);
-  for (const type of PRESS) assert.equal(page.emit(type).stopped, false, `next ${type}`);
-});
-
-test('tap guard: scrolling, long presses, two fingers, handled touches, covered or removed controls and form fields send nothing', () => {
-  const cases = {
-    scroll: page => { page.down(); page.emit('touchmove', {touches: [page.touch(10, 40)], changedTouches: [page.touch(10, 40)]}); page.up(); },
-    'long press': page => { page.down(); page.advance(600); page.up(); },
-    'two fingers': page => { page.down(); page.emit('touchstart', {touches: [page.touch(), page.touch()], changedTouches: [page.touch()]}); page.up(); },
-    cancelled: page => { page.down(); page.emit('touchcancel'); page.up(); },
-    handled: page => { page.down(); page.up({defaultPrevented: true}); },
-  };
-  for (const [name, act] of Object.entries(cases)) { const page = runTapGuard(); act(page); page.advance(3000); assert.deepEqual(page.sent, [], name); }
-  for (const [name, options] of Object.entries({covered: {covered: true}, removed: {connected: false},
-    'document or field': {closest: selector => (selector.startsWith('#scroll-container') ? {} : null)}, disabled: {closest: selector => (selector === 'button:disabled' ? {} : null)}})) {
-    const page = runTapGuard(options); page.down(); page.up(); page.advance(3000); assert.deepEqual(page.sent, [], name);
-  }
-});
-
-test('tap guard: injected by the shell and excluded areas exist in the editor page', () => {
-  assert.match(read('ios/Hwpxxx/EditorViewController.swift'), /forResource: "tap-guard", withExtension: "js"/);
-  assert.match(read('ios/Hwpxxx/Shim/tap-guard.js'), /const LEFT_ALONE = '#scroll-container, input, select, textarea, \[contenteditable\]/);
+test('the page is made the active one as soon as it has loaded (the first tap would otherwise do that first)', () => {
+  const source = read('ios/Hwpxxx/EditorViewController.swift'), start = source.indexOf('didFinish navigation: WKNavigation!)');
+  assert.match(source.slice(start, source.indexOf('\n    }\n', start)), /webView\.becomeFirstResponder\(\)/);
 });
 
 /** Every operation the web layer can post through OfflineNative. */

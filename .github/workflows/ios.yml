@@ -167,7 +167,6 @@ jobs:
           test -f "$app/Web/studio-host.js"
           ls "$app"/Web/studio/assets/rhwp_bg-*.wasm
           test -f "$app/offline-native-shim.js"
-          test -f "$app/tap-guard.js"
           plutil -p "$app/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleDisplayName|LSSupportsOpeningDocumentsInPlace|UIFileSharingEnabled'
 
   # The app itself in the simulator: the editor starts in WKWebView, Korean typed on the on-screen keyboard is composed, the
@@ -228,6 +227,9 @@ jobs:
             -derivedDataPath DerivedData \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
             CODE_SIGN_IDENTITY=- | tee "$RUNNER_TEMP/xcodebuild.log" | grep -vE '^(Compile|Swift|Copy|Cp|Mkdir|Touch|Write|Process|builtin|    (cd|export|builtin|/))' | tail -n 400
+      - name: Report menu taps that had to be repeated (known issue, docs/IOS.md)
+        if: always()
+        run: grep -h '^MENU TAP MISSED' "$RUNNER_TEMP/xcodebuild.log" | sed 's/^/::warning::/' || true
       - name: The saved documents hold exactly what was typed
         run: |
           set -euo pipefail

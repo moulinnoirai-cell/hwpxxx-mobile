@@ -110,10 +110,15 @@ final class EditorSmokeTests: XCTestCase {
     private func chooseFileMenu(_ item: String) {
         let menu = app.webViews.staticTexts["파일"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "file menu\n" + app.debugDescription)
-        menu.tap()
         let entry = app.webViews.staticTexts[item].firstMatch
-        XCTAssertTrue(entry.waitForExistence(timeout: 10), "menu item \(item)\n" + app.debugDescription)
-        entry.tap()
+        for attempt in 1...3 {
+            menu.tap()
+            if entry.waitForExistence(timeout: 6) { entry.tap(); return }
+            // Known issue (docs/IOS.md): rarely the title only gets its hover colour. Tap again as a person would, but leave a trace.
+            print("MENU TAP MISSED \(item) attempt \(attempt)")
+            screenshot("menu-missed-\(attempt)")
+        }
+        XCTFail("menu item \(item)\n" + app.debugDescription)
     }
 
     /// Taps the page until the keyboard comes up: a tap while the first page is still being prepared only sets the focus.
