@@ -1,5 +1,5 @@
 diff --git a/rhwp-studio/src/core/wasm-bridge.ts b/rhwp-studio/src/core/wasm-bridge.ts
-index ef76609..2096593 100644
+index ef76609..a7827fa 100644
 --- a/rhwp-studio/src/core/wasm-bridge.ts
 +++ b/rhwp-studio/src/core/wasm-bridge.ts
 @@ -368,12 +368,16 @@ export class WasmBridge {
@@ -8,7 +8,7 @@ index ef76609..2096593 100644
      const fonts = this.canvasFontGeneration;
 -    const webFontHost = backend === 'canvas2d' && !hasHostFontProvider() ? getHostFontState().generation : null;
 +    // [hwpxxx-android] 셸도 같은 문서·글꼴 세대에서 이미 준비를 마쳤으면 글 편집마다 문서 전체의 글꼴 요구를 다시 훑지 않는다.
-+    // 호스트 글꼴이 새로 필요해지는 글자(PUA·숫자 폭 빈칸)가 든 문단은 제외하고, 타자를 멈추면 지연 조판 뒤 전체 확인이 그대로 돈다.
++    // 호스트 글꼴이 새로 필요해지는 글자(PUA·숫자 폭 빈칸)가 든 문단은 제외한다. 처음 쓰는 글자는 코어의 문단 확인이 걸러 전체 확인으로 간다.
 +    const webFontHost = backend === 'canvas2d' && (!hasHostFontProvider() || isAndroidHost())
 +      ? getHostFontState().generation : null;
      const prepared = this.preparedWebCanvasFonts;
@@ -38,14 +38,14 @@ index ef76609..2096593 100644
    private collectAndroidHostFontRequests(doc: HwpDocument | null): LocalFontRecord[] {
      const api = doc as unknown as Partial<DocumentFontEnvironmentApi> | null;
 diff --git a/rhwp-studio/src/engine/input-handler.ts b/rhwp-studio/src/engine/input-handler.ts
-index 140a0b8..a99348e 100644
+index d8c4a41..583b224 100644
 --- a/rhwp-studio/src/engine/input-handler.ts
 +++ b/rhwp-studio/src/engine/input-handler.ts
 @@ -3871,6 +3871,8 @@ export class InputHandler {
          reason: 'text-edit',
          ...(bodyParagraph ? { bodyParagraph } : {}),
          ...(focusedPagePatch?.pageIndex === pageIndex ? { focusedPagePatch } : {}),
-+        // [hwpxxx] 나머지 쪽은 바로 아래에서 예약하는 지연 조판의 완료(document-changed)가 갱신한다.
++        // [hwpxxx] 조판이 미뤄졌다: 화면은 이 쪽만 바로 그리고 나머지 쪽은 타자를 멈춘 뒤 그린다(CanvasView 가 보장).
 +        ...(this.deferredPaginationPending ? { restDeferred: true } : {}),
        });
      } else {
@@ -56,16 +56,25 @@ index 140a0b8..a99348e 100644
        const length = this.wasm.getParagraphLength(sectionIndex, paragraphIndex);
 -      return this.wasm.getCursorRect(sectionIndex, paragraphIndex, 0).pageIndex === pageIndex
 +      // [hwpxxx] 앞쪽에서 시작한 문단이라도 끝이 캐럿과 같은 쪽이면, 글이 바뀌는 곳은 캐럿 줄부터라 이 쪽만 바로 그리면 된다.
-+      // 앞쪽 마지막 줄의 끊는 자리가 바뀌는 드문 경우는 예약된 지연 조판이 끝날 때 갱신된다(v0.9.2와 같음).
++      // 앞쪽 마지막 줄의 끊는 자리가 바뀌는 드문 경우는 타자를 멈춘 뒤의 전체 갱신이 그린다.
 +      return (this.deferredPaginationPending || this.wasm.getCursorRect(sectionIndex, paragraphIndex, 0).pageIndex === pageIndex)
          && this.wasm.getCursorRect(sectionIndex, paragraphIndex, length).pageIndex === pageIndex;
      } catch {
        return false;
 diff --git a/rhwp-studio/src/view/canvas-view.ts b/rhwp-studio/src/view/canvas-view.ts
-index 1f503ab..8a3b265 100644
+index 1f503ab..6e7683d 100644
 --- a/rhwp-studio/src/view/canvas-view.ts
 +++ b/rhwp-studio/src/view/canvas-view.ts
-@@ -95,6 +95,12 @@ function readBodyParagraphAddress(value: unknown): BodyParagraphAddress | undefi
+@@ -82,6 +82,8 @@ const BLANK_PAGE_FALLBACK_SIZE = { width: 794, height: 1123 };
+ 
+ const TEXT_EDIT_STATIC_LAYER_VERIFY_DELAY_MS = 800;
+ const AUTO_RENDERER_RESELECTION_DELAY_MS = 300;
++/** [hwpxxx] 입력기의 지연 조판(120ms)이 화면을 갱신하지 않는 경우에만 쓰이도록 그보다 길게 둔다. */
++const REST_OF_PAGES_REFRESH_DELAY_MS = 300;
+ 
+ function isDocumentIndex(value: unknown): value is number {
+   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+@@ -95,6 +97,12 @@ function readBodyParagraphAddress(value: unknown): BodyParagraphAddress | undefi
    return undefined;
  }
  
@@ -78,11 +87,27 @@ index 1f503ab..8a3b265 100644
  type VisibilityUpdateReason =
    | 'scroll'
    | 'scroll-settled'
-@@ -566,8 +572,10 @@ export class CanvasView {
+@@ -166,6 +174,7 @@ export class CanvasView {
+   private fullMutationRefreshPending = false;
+   private pendingTextEditRefreshes = new Map<number, PageRenderContext>();
+   private textEditRefreshRafId: number | null = null;
++  private restOfPagesTimer: ReturnType<typeof setTimeout> | null = null; // [hwpxxx]
+   private textEditStaticLayerVerifyTimers = new Map<number, ReturnType<typeof setTimeout>>();
+   private rendererSelectionEpoch = 0;
+   /** [hwpxxx] `loadDocument` 진행 중 표시와, 그동안 들어온 글꼴 갱신 요청의 보류 표시. */
+@@ -437,6 +446,7 @@ export class CanvasView {
+     this.rendererSelectionPending = true;
+     this.documentLoadPrepared = true;
+     this.cancelAutoRendererReselection();
++    this.cancelRestOfPagesRefresh(); // [hwpxxx]
+     this.pendingRendererFallback = null;
+     this.rendererSession.beginDocument(this.wasm.documentDigest);
+     // [#3315] 문서 범위 object URL 도 같은 경계에서 넘긴다 — 새 문서가 flow 그림을 조회하지
+@@ -566,8 +576,10 @@ export class CanvasView {
      this.pendingPageMutationRefreshes = [];
      this.fullMutationRefreshPending = false;
      // 이전 선택을 앞지른 편집도 아직 그리지 않은 쪽을 받도록, 마지막 await 이후에만 세대를 넘긴다.
-+    // [hwpxxx] 쪽 하나의 글 편집이고 나머지는 예약된 지연 조판이 갱신하면, 코어가 '전체 바뀜'으로 답해도 그 쪽만 다시 그린다.
++    // [hwpxxx] 쪽 하나의 글 편집이고 조판이 뒤로 미뤄졌으면, 코어가 '전체 바뀜'으로 답해도 지금은 그 쪽만 다시 그린다.
 +    const localPage = !full && pages.length === 1 ? deferredTextEditPage(pages[0]) : null;
      const changed = selected.checkScreen && !selected.backendChanged
 -      ? this.consumeScreenPageChanges(selected.selection, editedPage) : null;
@@ -90,7 +115,7 @@ index 1f503ab..8a3b265 100644
      if (selected.backendChanged || full || (selected.checkScreen && changed?.length !== 1)) {
        if (!changed) {
          this.refreshPages();
-@@ -2230,7 +2238,9 @@ export class CanvasView {
+@@ -2230,7 +2242,9 @@ export class CanvasView {
    }
  
    /** 화면 조건과 쪽 기하가 유지된 경우에만 변경 쪽의 새 키와 메타데이터를 반영한다. */
@@ -101,24 +126,76 @@ index 1f503ab..8a3b265 100644
      const previous = this.screenRevision;
      if (!previous || selection.backend !== 'canvas2d' || selection.diagnostics.renderProfile !== 'screen'
        || previous.document !== this.wasm.documentGeneration || previous.fonts !== this.wasm.canvasMetricFontGeneration
-@@ -2238,7 +2248,10 @@ export class CanvasView {
+@@ -2238,7 +2252,12 @@ export class CanvasView {
        || previous.dpr !== (globalThis.devicePixelRatio || 1)
        || this.zoomRefreshRequired || this.isZoomPreviewActive() || this.rendererRefreshDeferred
        || this.initialLoad || this.pendingRendererFallback || this.headerFooterEditState) return null;
 -    const delta = this.wasm.getScreenPageChanges(previous.revision);
 +    let delta = this.wasm.getScreenPageChanges(previous.revision);
 +    // [hwpxxx] v0.9.3 코어는 한 줄짜리 문단만 쪽 단위로 답하고, 여러 줄 문단·표 칸은 글자 하나에도 full 로 답한다. 그때마다
-+    // 보이는 쪽을 모두 다시 그리면 입력이 v0.9.2보다 두세 배 느리다. 지연 조판이 뒤따르는 편집은 v0.9.2처럼 그 쪽만 그린다.
-+    if (delta?.full && localPage !== null && localPage === editedPage) delta = { ...delta, full: false, pages: [localPage] };
++    // 보이는 쪽을 모두 다시 그리면 입력이 v0.9.2보다 두세 배 느리다. 지연 조판이 뒤따르는 편집은 v0.9.2처럼 그 쪽만 바로 그리고,
++    // 나머지 쪽(반복되는 제목 줄, 쪽에 걸친 칸·문단)은 타자를 멈추면 여기서 예약한 갱신이 다시 그린다.
++    const narrowed = !!delta?.full && localPage !== null && localPage === editedPage;
++    if (delta && narrowed) delta = { ...delta, full: false, pages: [localPage] };
      if (!delta || delta.full || delta.pageCount !== this.pages.length || !delta.pages.length
        || (editedPage !== null && !delta.pages.includes(editedPage))) return null;
      let updated: PageInfo[];
+@@ -2266,11 +2285,41 @@ export class CanvasView {
+       }
+     }
+     previous.revision = delta.revision;
++    if (narrowed) {
++      // 다른 쪽의 그림은 이제 옛 것일 수 있다: 스크롤로 다시 붙이거나 캐시에서 꺼내 쓰지 않는다.
++      previous.pageKeys.clear();
++      previous.surfaceKey = selection.diagnostics.decisionKey;
++      this.pageSurfaceLru.clear();
++      this.scheduleRestOfPagesRefresh();
++    }
+     return delta.pages;
+   }
+ 
++  /**
++   * [hwpxxx] 한 쪽만 바로 그린 뒤 나머지 쪽을 맡는 갱신. 입력기의 지연 조판에만 기대면 안 된다: 30쪽이 넘는 문서는 타이머를 걸지 않고,
++   * 방향키·포커스 이동으로 앞당겨진 조판은 화면에 알리지 않는다. 그 전에 전체 갱신이 오면(보통 조판 완료, 120ms) 취소된다.
++   */
++  private scheduleRestOfPagesRefresh(): void {
++    this.cancelRestOfPagesRefresh();
++    this.restOfPagesTimer = setTimeout(() => {
++      this.restOfPagesTimer = null;
++      if (this.disposed) return;
++      if (this.rendererSelectionPending) { this.scheduleRestOfPagesRefresh(); return; }
++      this.pageSurfaceLru.clear();
++      this.refreshPages();
++      this.eventBus.emit('document-layout-refreshed', { source: 'mutation' });
++    }, REST_OF_PAGES_REFRESH_DELAY_MS);
++  }
++
++  private cancelRestOfPagesRefresh(): void {
++    if (this.restOfPagesTimer === null) return;
++    clearTimeout(this.restOfPagesTimer);
++    this.restOfPagesTimer = null;
++  }
++
+   /** 편집 후 보이는 페이지를 재렌더링한다 */
+   refreshPages(): void {
++    this.cancelRestOfPagesRefresh(); // [hwpxxx]
+     this.pendingPageMutationRefreshes = [];
+     this.fullMutationRefreshPending = false;
+     this.viewportManager.cancelPendingZoomRaster();
+@@ -2582,6 +2631,7 @@ export class CanvasView {
+     this.rendererSelectionEpoch += 1;
+     this.rendererSelectionPending = true;
+     this.documentLoadPrepared = false;
++    this.cancelRestOfPagesRefresh(); // [hwpxxx]
+     this.cancelAutoRendererReselection();
+     this.reset();
+     this.pageRenderer.dispose();
 diff --git a/rhwp-studio/tests/hwpxxx-text-edit-refresh.test.ts b/rhwp-studio/tests/hwpxxx-text-edit-refresh.test.ts
 new file mode 100644
-index 0000000..5edc423
+index 0000000..3278bf2
 --- /dev/null
 +++ b/rhwp-studio/tests/hwpxxx-text-edit-refresh.test.ts
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,150 @@
 +// [hwpxxx] 글자 하나를 칠 때 다시 그리는 범위와 글꼴 확인 범위. v0.9.3 코어는 한 줄짜리 문단이 아니면 편집마다 '전체 바뀜'으로 답해
 +// 보이는 쪽을 모두 다시 그렸고, 셸에서는 글자마다 문서 전체의 글꼴 요구를 다시 훑었다(20쪽 문서에서 글자당 약 0.4초).
 +import test, { after, before } from 'node:test';
@@ -146,7 +223,7 @@ index 0000000..5edc423
 +    screenRevision: { revision: '5', surfaceKey: 'old', pageKeys: new Map(), document: 1, fonts: 1, viewport: size, zoom: 1, dpr: globalThis.devicePixelRatio || 1 },
 +    wasm: { documentGeneration: 1, canvasMetricFontGeneration: 1, getScreenPageChanges: () => delta, getPageInfo: (p: number) => ({ ...pages[p] }) },
 +    viewportManager: { getZoom: () => 1 }, isZoomPreviewActive: () => false,
-+    pageSurfaceLru: { deletePage: (p: number) => calls.push(`lru ${p}`) },
++    pageSurfaceLru: { deletePage: (p: number) => calls.push(`lru ${p}`), clear: () => calls.push('lru clear') }, restOfPagesTimer: null,
 +    canvasPool: { getCanvas: () => null, has: () => true }, eventBus: { emit() {} }, rendererSession: { isCurrent: () => true },
 +    pendingPageMutationRefreshes: [], pendingTextEditRefreshes: new Map(), rendererSelectionPending: false, fullMutationRefreshPending: false,
 +    selectMutationRevision: async () => ({ selection, backendChanged: false, checkScreen: true }),
@@ -156,11 +233,41 @@ index 0000000..5edc423
 +  return { view, calls };
 +}
 +
-+test('지연 조판이 뒤따르는 한 쪽 안의 글 편집은 코어가 전체 바뀜으로 답해도 그 쪽만 다시 그린다', async () => {
++test('조판이 미뤄진 한 쪽 안의 글 편집은 그 쪽만 바로 그리고, 타자를 멈추면 나머지 쪽을 반드시 한 번 그린다', async t => {
 +  const { view, calls } = await canvasView();
++  t.mock.timers.enable({ apis: ['setTimeout'] });
++  view.screenRevision.pageKeys.set(0, 'older');
 +  await view.refreshInvalidatedPageForMutation(edit(1));
-+  assert.deepEqual(calls, ['lru 1', 'page 1 true']);
++  assert.deepEqual(calls, ['lru 1', 'lru clear', 'page 1 true']);
 +  assert.equal(view.screenRevision.revision, '9', '다음 편집은 이번 세대부터 비교한다');
++  // 다른 쪽의 옛 그림은 스크롤로 다시 붙여도 쓰이지 않는다(표면 열쇠가 달라진다).
++  assert.equal(view.screenRevision.surfaceKey, 'next');
++  assert.equal(view.screenRevision.pageKeys.size, 0);
++
++  t.mock.timers.tick(200);
++  await view.refreshInvalidatedPageForMutation(edit(1));   // 이어 치면 미뤄진다
++  t.mock.timers.tick(200);
++  assert.ok(!calls.includes('all'));
++  view.rendererSelectionPending = true;                      // 다른 편집의 준비가 진행 중이면 그 뒤로 미룬다
++  t.mock.timers.tick(150);
++  assert.ok(!calls.includes('all'));
++  view.rendererSelectionPending = false;
++  t.mock.timers.tick(300);
++  assert.deepEqual(calls.slice(-2), ['lru clear', 'all'], '조판 완료 알림이 없어도(30쪽 초과, 방향키·포커스 이동) 나머지 쪽을 그린다');
++  t.mock.timers.tick(5000);
++  assert.equal(calls.filter(call => call === 'all').length, 1);
++});
++
++test('전체 갱신·문서 교체·종료는 예약한 나머지 쪽 갱신을 거둔다', () => {
++  const view = source('view/canvas-view.ts');
++  const body = (name: string) => view.slice(view.indexOf(`\n  ${name}(`), view.indexOf('\n  }\n', view.indexOf(`\n  ${name}(`)));
++  for (const name of ['refreshPages', 'prepareDocumentLoad', 'dispose']) assert.match(body(name), /this\.cancelRestOfPagesRefresh\(\);/, name);
++});
++
++test('모양 복사의 문단 스타일은 중첩 칸에서 안쪽 문단을 읽는다', () => {
++  const input = source('engine/input-handler.ts');
++  const copy = input.slice(input.indexOf('copyFormatAtCursor(options'), input.indexOf('this.formatCopyState = {'));
++  assert.match(copy, /inCell && \(pos\.cellPath\?\.length \?\? 0\) > 1\s+\? this\.wasm\.getCellStyleAtByPath\(pos\.sectionIndex, parentPara, JSON\.stringify\(pos\.cellPath\)\)\.id/);
 +});
 +
 +test('나머지 쪽을 맡을 조판이 없거나 문서 전체 갱신이 겹치면 모두 다시 그린다', async () => {

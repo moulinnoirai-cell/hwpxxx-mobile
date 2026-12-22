@@ -77,6 +77,9 @@ final class EditorSmokeTests: XCTestCase {
 
     private func launchEditor() {
         app.launch()
+        // A recovery draft left by another test is offered before the blank document: leave it for later.
+        let later = app.webViews.buttons["나중에"].firstMatch
+        if later.waitForExistence(timeout: 15) { later.tap() }
         waitForDocument("새 문서")
         screenshot("0-editor")
     }

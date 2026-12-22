@@ -64,7 +64,7 @@ index 3e33504..e3873a6 100644
      this.compEl.style.opacity = '1';
      this.visible = true;
 diff --git a/rhwp-studio/src/engine/input-handler.ts b/rhwp-studio/src/engine/input-handler.ts
-index 8871151..b66836e 100644
+index 9237cd4..f0340e6 100644
 --- a/rhwp-studio/src/engine/input-handler.ts
 +++ b/rhwp-studio/src/engine/input-handler.ts
 @@ -64,7 +64,7 @@ import { CaretLayoutReveal } from './caret-layout-reveal';

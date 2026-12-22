@@ -21,7 +21,7 @@
   "androidPatchDir": "patches/rhwp-studio/android",
   "featurePatches": {
     "0001-hwpxxx-new-modules.patch": "e056e85863cf28eaa7b778755decd3e97bbb71a70024bb931fe618a1953e2b4a",
-    "0002-hwpxxx-editor-hooks.patch": "8f5383c8efd0d9b6687b35057e235723ddfc8b5ac49eaddedc979b258ea947e0"
+    "0002-hwpxxx-editor-hooks.patch": "4b7f5e2752ede28abc581857ac06c0e6fd2b41c14964b864fb0649511cf9bcd1"
   },
   "androidPatches": {
     "0101-android-new-modules.patch": "635d150a01d18bb324773c2900ed8d1e0a3532088aa35cce053fa56b1674a5ed",
@@ -29,14 +29,14 @@
     "0103-android-composition-text-zoom.patch": "2b28167fc3f1aa6e3619c202210100e3ee49d5b89791aecbe272d53935ec62f4",
     "0104-android-host-font-scan-by-name.patch": "668552d73c1a1949b0bd7020aceff3ce8bc4147b3aea24f5bf56791f7a2829ae",
     "0105-android-doc-scrollbar.patch": "d0c1007d9edbd18925807344d30be8419b42224c2a74e5974add8f90027df110",
-    "0106-android-composition-baseline.patch": "7a39c6dadef0091c155f3f4c65cb1f30d8f11403776e7fd90f0fcfd8b3e08ead",
+    "0106-android-composition-baseline.patch": "53d6ff3bf1a9a43345aefc3aa209badaf776cf08884141dc08401b62ceca7e17",
     "0107-android-find-all.patch": "cccba038b7579fa0ce870268e7eeffc19c24a3962e10cc558396e4d43ebf4c5f",
-    "0108-android-editor-input-batch.patch": "7491fd6f9a49e7c247e11d688640e11ea9d17b41b932b84ee72928df3229fdf4",
-    "0109-android-touch-editing.patch": "5176b3751131f4a0934e3395329c9578a6509a73aada80fc9b2394c5f5ecb92c",
+    "0108-android-editor-input-batch.patch": "bb79b1e8bb88a8ce7d65542212b1fc377588bf8877841a231cc35bf755d68b1b",
+    "0109-android-touch-editing.patch": "d4684460609ac3a2f6d8c6ae282c5fec3301a406881ec1d61900a9534df684ae",
     "0110-android-external-pdf-open.patch": "49dc192dfb4fa21b4cf6884bf9845d9d4198a6f75a807f8d60ba7d1a9558bf8c",
     "0111-android-print-host-font.patch": "6b22e818f5f69377ef44d9d71d2a7cb3957d178dcbf9999cf7149e4ce998333b",
     "0112-android-print-page-ranges.patch": "c7cbdbb52949f9295aa015faa90b9366f35c07ff0b10b535e9f0dbbb9621d6d6",
-    "0113-android-text-edit-refresh.patch": "d5dbeed87508a334d817c27107adaab3d9289a84253bbba4e408d220435afbcc"
+    "0113-android-text-edit-refresh.patch": "cee2e8f7196a31d1f077677e86aa71884d85a994c6889c08c808085399a82592"
   },
   "base": "/studio/",
   "output": "app/src/main/assets/studio",

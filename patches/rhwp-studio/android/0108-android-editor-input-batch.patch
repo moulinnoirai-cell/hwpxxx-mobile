@@ -1077,7 +1077,7 @@ index 0962cb2..5074600 100644
      refreshClickHereGuide = this.isClickHereGuidePosition?.(insertPos) === true;
    }
 diff --git a/rhwp-studio/src/engine/input-handler.ts b/rhwp-studio/src/engine/input-handler.ts
-index b66836e..03dc587 100644
+index f0340e6..c906044 100644
 --- a/rhwp-studio/src/engine/input-handler.ts
 +++ b/rhwp-studio/src/engine/input-handler.ts
 @@ -15,7 +15,7 @@ import { resolveGlyphStartRect, isCompositionBoxRepresentable } from './line-sta
@@ -1417,7 +1417,7 @@ index b66836e..03dc587 100644
        }
      }
      const paraProps = wantsPara ? normalizeFormatCopyParaProps(this.getParaProperties('spacing')) : {};
-@@ -6494,14 +6605,14 @@ export class InputHandler {
+@@ -6497,14 +6608,14 @@ export class InputHandler {
    /** 글꼴 크기 증감 (커맨드 시스템용, delta: HWPUNIT, 1pt=100) */
    adjustFontSize(delta: number): void {
      // [#4162] 선택이 없어도(캐럿만) applyCharFormat 이 캐럿 대기 서식으로 예약한다.
@@ -1434,7 +1434,7 @@ index b66836e..03dc587 100644
      const currentRatio = current.ratios?.[0] ?? 100;
      const nextRatio = Math.max(50, Math.min(200, Math.round(currentRatio + delta)));
      this.applyCharFormat({ ratios: Array(7).fill(nextRatio) });
-@@ -6509,7 +6620,7 @@ export class InputHandler {
+@@ -6512,7 +6623,7 @@ export class InputHandler {
  
    /** 자간 증감 (커맨드 시스템용, delta: percent point) */
    adjustCharSpacing(delta: number): void {
@@ -1443,7 +1443,7 @@ index b66836e..03dc587 100644
      const currentSpacing = current.spacings?.[0] ?? 0;
      const nextSpacing = Math.max(-50, Math.min(50, Math.round(currentSpacing + delta)));
      this.applyCharFormat({ spacings: Array(7).fill(nextSpacing) });
-@@ -6553,6 +6664,14 @@ export class InputHandler {
+@@ -6556,6 +6667,14 @@ export class InputHandler {
    changeOutlineLevel(delta: number): void {
      const pos = this.cursor.getPosition();
      try {
@@ -1458,7 +1458,7 @@ index b66836e..03dc587 100644
        const inCell = pos.parentParaIndex !== undefined;
        const currentStyle = inCell && (pos.cellPath?.length ?? 0) > 1
          ? this.wasm.getCellStyleAtByPath(pos.sectionIndex, pos.parentParaIndex!, JSON.stringify(pos.cellPath))
-@@ -6585,11 +6704,11 @@ export class InputHandler {
+@@ -6588,11 +6707,11 @@ export class InputHandler {
      }
    }
  
@@ -1472,7 +1472,7 @@ index b66836e..03dc587 100644
          // 번호 해제
          this.applyParaFormat({ headType: 'None' } as Partial<import('@/core/types').ParaProperties>);
        } else {
-@@ -6660,7 +6779,7 @@ export class InputHandler {
+@@ -6663,7 +6782,7 @@ export class InputHandler {
  
    /** 글자 모양 대화상자용: 커서 위치의 글자 서식 조회 (커맨드 시스템용) */
    getCharProperties(): CharProperties {
@@ -1481,7 +1481,7 @@ index b66836e..03dc587 100644
    }
  
    /** 구 WASM의 원본 간격 조회는 셀 목록을 순회하므로 간격을 표시하거나 복사할 때만 요청한다. */
-@@ -6724,10 +6843,20 @@ export class InputHandler {
+@@ -6727,10 +6846,20 @@ export class InputHandler {
      end: DocumentPosition,
      props: Partial<CharProperties>,
    ): void {
@@ -1502,7 +1502,7 @@ index b66836e..03dc587 100644
    /** 지정된 선택 범위에 문단 서식을 적용한다 (커맨드 시스템용) */
    applyParaPropsToRange(
      start: DocumentPosition,
-@@ -6735,6 +6864,8 @@ export class InputHandler {
+@@ -6738,6 +6867,8 @@ export class InputHandler {
      props: Partial<ParaProperties>,
    ): void {
      try {

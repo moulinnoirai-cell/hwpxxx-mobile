@@ -21,7 +21,7 @@ rHWP는 MIT 라이선스이며 빌드 결과에 `LICENSE-rhwp.txt`, `THIRD_PARTY
 | `android/0110-android-external-pdf-open.patch` | 다른 앱에서 공유한 PDF 열기 |
 | `android/0111-android-print-host-font.patch` | 인쇄에 가져온 글꼴 사용 |
 | `android/0112-android-print-page-ranges.patch` | 인쇄 쪽 범위(여러 구간) |
-| `android/0113-android-text-edit-refresh.patch` | 글 입력 속도: v0.9.3 엔진은 한 줄짜리 문단이 아니면 글자마다 '전체 바뀜'으로 답해 보이는 쪽을 모두 두 번씩 다시 그렸음. 뒤따르는 조판이 예약된 한 쪽 안의 편집은 그 쪽만 바로 그리고, 글꼴 준비를 마친 문서는 편집한 문단만 확인함(PUA·숫자 폭 빈칸이 든 문단과 타자를 멈춘 뒤에는 전체 확인) |
+| `android/0113-android-text-edit-refresh.patch` | 글 입력 속도: v0.9.3 엔진은 한 줄짜리 문단이 아니면 글자마다 '전체 바뀜'으로 답해 보이는 쪽을 모두 두 번씩 다시 그렸음. 조판이 미뤄진 한 쪽 안의 편집은 그 쪽만 바로 그리고 나머지 쪽은 타자를 멈추면 반드시 한 번 그리며(`CanvasView`가 직접 예약), 글꼴 준비를 마친 문서는 편집한 문단만 확인함(PUA·숫자 폭 빈칸이 든 문단과 처음 쓰는 글자는 전체 확인) |
 
 `features/` → `android/` 순서(이름순)로 적용합니다. 복구(자동 저장)는 본가 방식(세션 복구 키 `RecoveryCipher`)을 따르고,
 셸의 비공개 저장소에는 봉투를 암호문 앞에 붙여 한 덩어리 바이트로 보관합니다(`src/hwpxxx/android-draft-envelope.ts`).

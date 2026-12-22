@@ -742,7 +742,7 @@ index bd5fd2e..f8cb512 100755
    }
  }
 diff --git a/rhwp-studio/src/engine/input-handler.ts b/rhwp-studio/src/engine/input-handler.ts
-index 17c963e..8871151 100644
+index 17c963e..9237cd4 100644
 --- a/rhwp-studio/src/engine/input-handler.ts
 +++ b/rhwp-studio/src/engine/input-handler.ts
 @@ -63,6 +63,8 @@ import { showInitialCaretAndPublishFocus } from './initial-caret-focus';
@@ -861,7 +861,7 @@ index 17c963e..8871151 100644
    /** 현재 커서 위치를 반환한다 */
    getCursorPosition(): DocumentPosition { return this.cursor.getPosition(); }
  
-@@ -6281,61 +6328,112 @@ export class InputHandler {
+@@ -6281,61 +6328,115 @@ export class InputHandler {
    }
  
    private applyCopiedFormatToCurrentTarget(): boolean {
@@ -963,7 +963,10 @@ index 17c963e..8871151 100644
 +
 +    let styleId: number | undefined;
 +    if (body === 'paraStyle') {
-+      styleId = inCell
++      // [hwpxxx] 중첩 칸의 평면 좌표는 바깥 칸을 가리키므로 안쪽 문단은 칸 경로로 읽는다.
++      styleId = inCell && (pos.cellPath?.length ?? 0) > 1
++        ? this.wasm.getCellStyleAtByPath(pos.sectionIndex, parentPara, JSON.stringify(pos.cellPath)).id
++        : inCell
 +        ? this.wasm.getCellStyleAt(pos.sectionIndex, parentPara, pos.controlIndex!, pos.cellIndex!, pos.cellParaIndex!).id
 +        : this.wasm.getStyleAt(pos.sectionIndex, pos.paragraphIndex).id;
 +    }
