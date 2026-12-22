@@ -28,7 +28,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   initSync({module: fs.readFileSync(path.join(engine, 'rhwp_bg.wasm'))});
   const files = fs.readdirSync(folder).filter(name => /\.(hwp|hwpx)$/i.test(name)).map(name => {
     const document = new HwpDocument(fs.readFileSync(path.join(folder, name)));
-    try { return {name: name.normalize('NFC'), text: document.getTextFileUnicode()}; } finally { document.free(); }
+    // The engine returns the text as a JSON string literal.
+    try { return {name: name.normalize('NFC'), text: JSON.parse(document.getTextFileUnicode())}; } finally { document.free(); }
   });
   for (const file of files) console.log(`${file.name}: ${JSON.stringify(file.text)}`);
   const errors = checkSaved(files);

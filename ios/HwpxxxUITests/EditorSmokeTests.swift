@@ -50,6 +50,18 @@ final class EditorSmokeTests: XCTestCase {
         screenshot("6-saved-in-place")
     }
 
+    /// Command+S while the last syllable typed on the on-screen keyboard is still being composed.
+    func testCommandSRightAfterOnScreenTyping() {
+        launchEditor()
+        tapPage()
+        type("ㄱㅏㄴ")
+        app.typeKey("s", modifierFlags: .command)
+        let name = app.webViews.textFields["파일 이름"]
+        let opened = name.waitForExistence(timeout: 10)
+        screenshot("c1-command-s")
+        XCTAssertTrue(opened, "Command+S right after typing did not open the save dialog\n" + app.debugDescription)
+    }
+
     /// A hardware keyboard (as with an iPad): typing, and the Command and Control shortcuts, in the Korean layout.
     func testHardwareKeyboardShortcuts() {
         launchEditor()
@@ -65,11 +77,6 @@ final class EditorSmokeTests: XCTestCase {
         app.typeKey("s", modifierFlags: .command)
         let command = name.waitForExistence(timeout: 8)
         screenshot("k4-command-s")
-        if !command {
-            app.typeKey("s", modifierFlags: .control)
-            _ = name.waitForExistence(timeout: 8)
-            screenshot("k5-control-s")
-        }
         XCTAssertTrue(command, "Command+S did not open the save dialog\n" + app.debugDescription)
     }
 
