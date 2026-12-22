@@ -35,7 +35,8 @@
     "0109-android-touch-editing.patch": "5176b3751131f4a0934e3395329c9578a6509a73aada80fc9b2394c5f5ecb92c",
     "0110-android-external-pdf-open.patch": "49dc192dfb4fa21b4cf6884bf9845d9d4198a6f75a807f8d60ba7d1a9558bf8c",
     "0111-android-print-host-font.patch": "6b22e818f5f69377ef44d9d71d2a7cb3957d178dcbf9999cf7149e4ce998333b",
-    "0112-android-print-page-ranges.patch": "c7cbdbb52949f9295aa015faa90b9366f35c07ff0b10b535e9f0dbbb9621d6d6"
+    "0112-android-print-page-ranges.patch": "c7cbdbb52949f9295aa015faa90b9366f35c07ff0b10b535e9f0dbbb9621d6d6",
+    "0113-android-text-edit-refresh.patch": "d5dbeed87508a334d817c27107adaab3d9289a84253bbba4e408d220435afbcc"
   },
   "base": "/studio/",
   "output": "app/src/main/assets/studio",

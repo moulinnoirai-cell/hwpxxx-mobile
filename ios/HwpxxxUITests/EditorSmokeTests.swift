@@ -23,7 +23,7 @@ final class EditorSmokeTests: XCTestCase {
         deleteKey().tap()
         screenshot("1-typed")
 
-        app.typeKey("s", modifierFlags: .command)
+        chooseFileMenu("저장")
         let name = app.webViews.textFields["파일 이름"]
         XCTAssertTrue(name.waitForExistence(timeout: 20), "save dialog\n" + app.debugDescription)
         screenshot("2-save-dialog")
@@ -34,40 +34,80 @@ final class EditorSmokeTests: XCTestCase {
         // A second run of the app: open the saved file from the hwpxxx folder, add to it and save it in place.
         app.terminate()
         launchEditor()
-        app.typeKey("o", modifierFlags: .command)
-        let row = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ".hwpx")).firstMatch
+        chooseFileMenu("열기")
+        let row = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", ".hwpx")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "open dialog\n" + app.debugDescription)
         screenshot("4-open-dialog")
         row.tap()
         XCTAssertTrue(waitUntilGone(row, timeout: 20), "opened\n" + app.debugDescription)
-        waitForEditor()
+        waitForDocument(".hwpx")
         tapPage()
         type("ㄲㅡㅌ")
         screenshot("5-reopened-and-typed")
-        app.typeKey("s", modifierFlags: .command)
+        chooseFileMenu("저장")
         // Saving in place asks nothing; give the bridge time to write before the workflow reads the files.
         Thread.sleep(forTimeInterval: 5)
         screenshot("6-saved-in-place")
+    }
+
+    /// A hardware keyboard (as with an iPad): typing, and the Command and Control shortcuts, in the Korean layout.
+    func testHardwareKeyboardShortcuts() {
+        launchEditor()
+        tapPage()
+        app.typeKey("r", modifierFlags: [])
+        app.typeKey("k", modifierFlags: [])
+        screenshot("k1-typed")
+        app.typeKey("a", modifierFlags: .command)
+        screenshot("k2-command-a")
+        app.typeKey("b", modifierFlags: .command)
+        screenshot("k3-command-b")
+        let name = app.webViews.textFields["파일 이름"]
+        app.typeKey("s", modifierFlags: .command)
+        let command = name.waitForExistence(timeout: 8)
+        screenshot("k4-command-s")
+        if !command {
+            app.typeKey("s", modifierFlags: .control)
+            _ = name.waitForExistence(timeout: 8)
+            screenshot("k5-control-s")
+        }
+        XCTAssertTrue(command, "Command+S did not open the save dialog\n" + app.debugDescription)
     }
 
     // MARK: - Helpers
 
     private func launchEditor() {
         app.launch()
-        waitForEditor()
-    }
-
-    /// The status bar shows the page count once a document (a blank one at start) is laid out.
-    private func waitForEditor() {
-        let page = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "1 / 1")).firstMatch
-        let ready = page.waitForExistence(timeout: 60)
+        waitForDocument("새 문서")
         screenshot("0-editor")
-        XCTAssertTrue(ready, "the editor did not start\n" + app.debugDescription)
     }
 
+    /// The page title is "<file name> - rhwp-studio" once a document is open (before that only the static title is there).
+    private func waitForDocument(_ name: String) {
+        let page = app.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", name, " - ")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 90), "no open document '\(name)'\n" + app.debugDescription)
+        // The title comes just before the first page is painted.
+        Thread.sleep(forTimeInterval: 3)
+    }
+
+    /// 파일 menu > item, as a finger does it (the on-screen keyboard may stay up).
+    private func chooseFileMenu(_ item: String) {
+        let menu = app.webViews.staticTexts["파일"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "file menu\n" + app.debugDescription)
+        menu.tap()
+        let entry = app.webViews.staticTexts[item].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "menu item \(item)\n" + app.debugDescription)
+        entry.tap()
+    }
+
+    /// Taps the page until the keyboard comes up: a tap while the first page is still being prepared only sets the focus.
     private func tapPage() {
-        app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "the on-screen keyboard did not appear\n" + app.debugDescription)
+        for _ in 0..<3 {
+            app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+            if app.keyboards.keys.firstMatch.waitForExistence(timeout: 8) { return }
+            screenshot("no-keyboard-yet")
+        }
+        XCTFail("the on-screen keyboard did not appear\n" + app.debugDescription)
     }
 
     private func type(_ letters: String) {
