@@ -252,6 +252,19 @@ test('only one picker at a time: a concurrent open/save picker rejects while the
   await chooseOpen('회의 자료'); assert.equal(await first, '회의 자료.hwp'); assertClean();
 });
 
+test('Ctrl/Cmd+S is held while a host dialog is open (Studio saves on it from any focus) and reaches Studio again after it closes', async () => {
+  await page.evaluate(() => { window.__saves = 0; document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS' && !event.defaultPrevented) { event.preventDefault(); window.__saves++; } }); });
+  const save = page.evaluate(async () => { try { await showSaveFilePicker({suggestedName: 'a.hwp'}); } catch (error) { return error.name; } });
+  await dialog().getByLabel('파일 이름').focus();
+  await page.keyboard.press('Control+s'); await page.keyboard.press('Meta+s');
+  await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press('Control+s');
+  assert.equal(await page.evaluate(() => window.__saves), 0);
+  assert.equal(await dialog().count(), 1);
+  await dialog().getByRole('button', {name: '취소'}).click(); assert.equal(await save, 'AbortError');
+  await page.keyboard.press('Control+s');
+  assert.equal(await page.evaluate(() => window.__saves), 1); assertClean();
+});
+
 test('Escape/cancel on the pickers is an AbortError (the desktop treats it as user cancel, not failure)', async () => {
   const open = page.evaluate(async () => { try { await showOpenFilePicker(); } catch (error) { return error.name; } });
   await dialog().waitFor(); await page.keyboard.press('Escape'); assert.equal(await open, 'AbortError');

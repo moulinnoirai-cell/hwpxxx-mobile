@@ -116,8 +116,14 @@
     const inertNodes = [...document.body.children].filter(node => node !== dialog && !node.inert);
     let resolve, reject, settled = false;
     const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+    // Studio (since rhwp v0.9.3) saves on Ctrl/Cmd+S wherever the focus is: not while one of these dialogs is open.
+    const holdSave = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || (event.code !== 'KeyS' && event.key?.toLowerCase() !== 's')) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+    };
     const finish = (value, error) => {
       if (settled) return; settled = true;
+      document.removeEventListener('keydown', holdSave, true);
       dialog.close(); dialog.remove(); inertNodes.forEach(node => { node.inert = false; });
       currentDialog = null; priorFocus?.focus?.({preventScroll: true});
       error ? reject(error) : resolve(value);
@@ -125,6 +131,7 @@
     const api = {dialog, body, footer, promise, finish: value => finish(value), cancel: () => finish(null, abort()), error: error => { message.textContent = error?.message || String(error); }};
     dialog.addEventListener('cancel', event => { event.preventDefault(); api.cancel(); });
     footer.append(button('취소', api.cancel)); document.body.append(dialog); inertNodes.forEach(node => { node.inert = true; });
+    document.addEventListener('keydown', holdSave, true);
     currentDialog = api; dialog.showModal(); return api;
   }
   async function showError(error) {

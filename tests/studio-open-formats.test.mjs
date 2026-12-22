@@ -49,7 +49,7 @@ function setup() {
     }),
   };
   const context = {
-    document: {body, readyState: 'loading', createElement: tag => new Element(tag), addEventListener() {}},
+    document: {body, readyState: 'loading', createElement: tag => new Element(tag), addEventListener() {}, removeEventListener() {}},
     HTMLInputElement: class extends Element {},
     OfflineNative: {postMessage(message) {
       const {id, op, args} = JSON.parse(message);
