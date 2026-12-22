@@ -23,23 +23,23 @@ keytool -list -v -keystore hwpxxx-release.p12 -storetype PKCS12 -storepass:env K
 ### 1-2. Secrets 등록 (PC, `gh` 로그인 상태)
 ```bash
 # 리눅스/맥/Git Bash
-base64 -w0 hwpxxx-release.p12 | gh secret set RELEASE_KEYSTORE_BASE64 --env release -R moulinnoirai-cell/hwpxxx-android
-gh secret set RELEASE_KEYSTORE_PASSWORD --env release -R moulinnoirai-cell/hwpxxx-android   # 비밀번호를 프롬프트에 입력
+base64 -w0 hwpxxx-release.p12 | gh secret set RELEASE_KEYSTORE_BASE64 --env release -R moulinnoirai-cell/hwpxxx-mobile
+gh secret set RELEASE_KEYSTORE_PASSWORD --env release -R moulinnoirai-cell/hwpxxx-mobile   # 비밀번호를 프롬프트에 입력
 ```
 ```powershell
 # Windows PowerShell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("hwpxxx-release.p12")) | gh secret set RELEASE_KEYSTORE_BASE64 --env release -R moulinnoirai-cell/hwpxxx-android
-gh secret set RELEASE_KEYSTORE_PASSWORD --env release -R moulinnoirai-cell/hwpxxx-android
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("hwpxxx-release.p12")) | gh secret set RELEASE_KEYSTORE_BASE64 --env release -R moulinnoirai-cell/hwpxxx-mobile
+gh secret set RELEASE_KEYSTORE_PASSWORD --env release -R moulinnoirai-cell/hwpxxx-mobile
 ```
 `--env release`는 `release` Environment에 등록한다는 뜻입니다. Environment가 없으면 첫 실행 때 자동 생성되지만, 먼저 만들어 두려면:
 ```
-gh api -X PUT repos/moulinnoirai-cell/hwpxxx-android/environments/release
+gh api -X PUT repos/moulinnoirai-cell/hwpxxx-mobile/environments/release
 ```
 
 ### 1-3. Environment 보호 (설정됨)
 GitHub → Settings → Environments → `release`에 다음이 걸려 있습니다.
-- **Required reviewers**: 저장소 소유자. 태그를 푸시하면 `release` 작업이 서명 직전에 멈추고, Actions 실행 화면에서 **Review deployments → Approve**를 눌러야 서명·게시가 진행됩니다.
 - **Deployment branches and tags**: `v*` 태그만. 다른 브랜치·태그의 작업은 서명 키를 쓸 수 없습니다.
+- 승인자(Required reviewers)는 두지 않습니다(2026-11-19). **`v*` 태그를 푸시하는 것이 곧 서명·게시 승인**이므로, 릴리스를 결정한 뒤에만 태그를 푸시합니다.
 
 ### 1-4. 공개 저장소 안전장치
 - **커밋 작성자 주소**: `identity` 작업이 이력의 모든 커밋에서 작성자·커미터 주소가 GitHub noreply 주소인지 검사합니다(`scripts/check-commit-identity.sh`). 하나라도 아니면 실패하고 `release` 작업도 진행되지 않습니다.
@@ -50,7 +50,7 @@ GitHub → Settings → Environments → `release`에 다음이 걸려 있습니
 ## 2. 릴리스하기
 
 1. `app/build.gradle`의 `versionName`을 올리고, `versionCode`는 **이전 릴리스보다 큰 정수**로 올립니다
-   (v0.2.0 = 4, v0.3.0 = 5, v0.3.1 = 6, v0.3.2 = 7, v0.3.3 = 8, v0.3.4 = 9, v0.4.0 = 10, v0.4.1 = 11, v0.4.2 = 12, v0.5.0 = 13, v0.6.0 = 14, 이후 15, 16, …). PR → `main` 머지.
+   (v0.2.0 = 4, v0.3.0 = 5, v0.3.1 = 6, v0.3.2 = 7, v0.3.3 = 8, v0.3.4 = 9, v0.4.0 = 10, v0.4.1 = 11, v0.4.2 = 12, v0.5.0 = 13, v0.6.0 = 14, v0.7.0 = 15, 이후 16, 17, …). `ios/project.yml`의 `MARKETING_VERSION`·`CURRENT_PROJECT_VERSION`도 같은 값으로 맞춥니다(`tests/ios-bridge.test.mjs`가 검사). PR → `main` 머지.
    병합 커밋 작성자가 계정 기본 메일이 되지 않게, GitHub의 병합 단추나 `gh pr merge`를 쓰지 않습니다(계정 기본 메일이 작성자로 들어가고, `--author-email`은 noreply 주소를 거부합니다).
    대신 noreply 주소로 설정한 작업 기기에서 `git merge --no-ff origin/<브랜치> -m "Merge pull request #N from <owner>/<브랜치>"` 후 `main`을 푸시합니다. PR은 자동으로 병합됨으로 바뀝니다.
 2. `main`의 해당 커밋에 태그를 달고 푸시합니다.

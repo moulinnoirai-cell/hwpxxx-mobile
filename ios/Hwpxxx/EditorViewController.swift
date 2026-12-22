@@ -42,8 +42,8 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
         webView.allowsLinkPreview = false
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
-        #if DEBUG && compiler(>=5.8)
-        if #available(iOS 16.4, *) { webView.isInspectable = true }
+        #if DEBUG
+        webView.isInspectable = true
         #endif
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)

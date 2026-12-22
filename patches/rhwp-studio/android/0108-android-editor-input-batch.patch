@@ -2375,7 +2375,7 @@ index 0000000..fb718e7
 +});
 diff --git a/rhwp-studio/tests/hwpxxx-block-editing.test.ts b/rhwp-studio/tests/hwpxxx-block-editing.test.ts
 new file mode 100644
-index 0000000..26a8a9e
+index 0000000..2972ba7
 --- /dev/null
 +++ b/rhwp-studio/tests/hwpxxx-block-editing.test.ts
 @@ -0,0 +1,56 @@
@@ -2432,15 +2432,15 @@ index 0000000..26a8a9e
 +  assert.match(handler, /if \(start\.parentParaIndex !== undefined \|\| end\.parentParaIndex !== undefined\) return this\.cellSelectionAllHave\(prop, start, end\);/);
 +  assert.match(handler, /this\.wasm\.getCharShapeRunsInCellByPath\(start\.sectionIndex, start\.parentParaIndex!, path, from, to\)/);
 +  const keyboard = source('src/engine/input-handler-keyboard.ts');
-+  assert.match(keyboard, /if \(phase === 2 \|\| \(phase === 1 && e\.shiftKey\)\) \{/);
++  assert.match(keyboard, /if \(phase === 1 && e\.shiftKey\) \{\s+this\.cursor\.advanceCellSelectionPhase\(\);\s+this\.cursor\.expandCellSelection\(dr, dc\);/);
 +  assert.match(keyboard, /if \(cmdId && cmdId\.startsWith\('format:'\)\) \{\n        e\.preventDefault\(\);\n        this\.dispatcher\.dispatch\(cmdId\);/);
 +});
 diff --git a/rhwp-studio/tests/hwpxxx-format-fixes.test.ts b/rhwp-studio/tests/hwpxxx-format-fixes.test.ts
 new file mode 100644
-index 0000000..ce382fb
+index 0000000..6d43bd8
 --- /dev/null
 +++ b/rhwp-studio/tests/hwpxxx-format-fixes.test.ts
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,373 @@
 +// [hwpxxx] 서식 결함 5건의 회귀 시험. 실제 소스에서 메서드·명령을 분리해 실행하고 DOM/WASM 경계만 대역으로 둔다.
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
@@ -2660,11 +2660,12 @@ index 0000000..ce382fb
 +    applyCharPropsAtCursor: (props: any) => applied.push(props), focus: () => { focused = true; },
 +  };
 +  dialogCommand('char-shape', { CharShapeDialog }).execute({
-+    getInputHandler: () => handler, wasm: { findOrCreateFontId: () => 11 },
++    getInputHandler: () => handler, wasm: {},
 +  });
 +  assert.ok(dialog, '선택 없이도 창이 열린다');
-+  dialog.onApply({ fontName: '바탕', fontSize: 1400 });
-+  assert.deepEqual(applied, [{ fontId: 11, fontSize: 1400 }]);
++  // 글꼴 이름은 대화상자(본가 v0.9.3)가 언어별 슬롯 번호로 바꿔 넘긴다.
++  dialog.onApply({ fontSlotIds: [11, null, null, null, null, null, null], fontSize: 1400 });
++  assert.deepEqual(applied, [{ fontSlotIds: [11, null, null, null, null, null, null], fontSize: 1400 }]);
 +  dialog.onClose();
 +  assert.equal(focused, true);
 +  assert.match(method(input, 'getCharProperties'), /getEffectiveCharPropertiesAtCursor\(\)/);
@@ -2849,10 +2850,10 @@ index 0000000..bb1bc6d
 +});
 diff --git a/rhwp-studio/tests/hwpxxx-input-batch.test.ts b/rhwp-studio/tests/hwpxxx-input-batch.test.ts
 new file mode 100644
-index 0000000..492b0ed
+index 0000000..ddf5e4d
 --- /dev/null
 +++ b/rhwp-studio/tests/hwpxxx-input-batch.test.ts
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,170 @@
 +// [hwpxxx] 태블릿 입력 묶음 수정: 붙여넣기 되돌리기, 캐럿 대기 서식, 내부 복사 판단, 글자 색 분할 단추, 문자표, 화살표 초점.
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
@@ -3013,10 +3014,15 @@ index 0000000..492b0ed
 +  const text = source('src/engine/input-handler-text.ts');
 +  assert.match(text, /const GHOST_INPUT_WINDOW_MS = 300;/);
 +  assert.match(text, /if \(this\._lastComposedText && text === this\._lastComposedText && ghostWindow\) \{/);
-+  assert.match(text, /export function onInput\(this: any, e\?: InputEvent\): void \{\n  if \(!this\.active\) return;\n  \/\/ \[hwpxxx\][^\n]*\n  if \(editingLocked\.call\(this\)\) \{/);
++  assert.match(text, /export function onInput\(this: any, e\?: InputEvent, committed\?: string\): void \{\n  if \(!this\.active\) return;\n  \/\/ \[hwpxxx\][^\n]*\n  if \(editingLocked\.call\(this\)\) \{/);
 +  const handler = source('src/engine/input-handler.ts');
 +  assert.match(handler, /if \(document\.execCommand\('paste'\)\) return true;[\s\S]{0,300}void this\.pasteFromClipboardApi\(\);/);
 +  assert.match(handler, /this\.textarea\.dispatchEvent\(new ClipboardEvent\('paste', \{ clipboardData: data, bubbles: true, cancelable: true \}\)\);/);
++});
++
++test('저장·나누기 전 확정: iOS 입력 버퍼(조합 이벤트 없음)의 마지막 음절도 먼저 기록한다', () => {
++  const handler = source('src/engine/input-handler.ts');
++  assert.match(handler, /commitComposition\(\): void \{\s+this\.finishIOSInput\(\);[^\n]*\n\s+if \(!this\.isComposing\) return;/);
 +});
 diff --git a/rhwp-studio/tests/hwpxxx-paste-fallback.test.ts b/rhwp-studio/tests/hwpxxx-paste-fallback.test.ts
 index 19badeb..d41b9a4 100644

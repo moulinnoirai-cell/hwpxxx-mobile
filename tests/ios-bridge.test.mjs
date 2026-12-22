@@ -4,9 +4,9 @@
 // WHAT THIS IS: the real iOS bridge shim evaluated in a Node VM; a source-level comparison of the operations the unchanged
 // web layer (studio-host.js, android-fonts.mjs) can send with the operations ios/Hwpxxx/NativeBridge.swift handles or
 // deliberately refuses; the iOS answers that must match the Android shell (CSP, limits, empty font catalog shape); and
-// the project files (Info.plist, project.yml, the manual-only workflow, .gitignore).
+// the project files (Info.plist, project.yml, the workflow, .gitignore).
 // WHAT THIS IS NOT: it does not compile or run any Swift, and it does not run the editor in WebKit. The iOS build check is
-// the manual GitHub Actions workflow .github/workflows/ios.yml (docs/IOS.md).
+// the GitHub Actions workflow .github/workflows/ios.yml (docs/IOS.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -252,7 +252,13 @@ test('Info.plist: display name, Files app folder, open in place and the three Ha
 test('project.yml and the asset sync script', () => {
   const project = read('ios/project.yml');
   assert.match(project, /PRODUCT_BUNDLE_IDENTIFIER: kr\.offline\.hwp\n/);
-  assert.match(project, /iOS: "16\.0"/);
+  // Vite builds the Studio bundle for its default target (Safari/iOS 16.4): an older system could fail to parse it.
+  assert.match(project, /deploymentTarget:\n\s+iOS: "16\.4"/);
+  assert.match(project, /\n    deploymentTarget: "16\.4"\n/);
+  // One version for both apps.
+  const gradle = read('app/build.gradle');
+  assert.equal(project.match(/MARKETING_VERSION: "([^"]+)"/)?.[1], gradle.match(/versionName '([^']+)'/)?.[1]);
+  assert.equal(project.match(/CURRENT_PROJECT_VERSION: "([^"]+)"/)?.[1], gradle.match(/versionCode (\d+)/)?.[1]);
   assert.match(project, /- path: Hwpxxx\/Web\n\s+type: folder\n\s+buildPhase: resources/);
   assert.match(project, /script: '"\$\{SRCROOT\}\/scripts\/sync-web-assets\.sh"'/);
   const script = path.join(root, 'ios/scripts/sync-web-assets.sh');
@@ -266,11 +272,13 @@ test('project.yml and the asset sync script', () => {
   assert.match(read('ios/Hwpxxx/EditorViewController.swift'), /forResource: "offline-native-shim", withExtension: "js"/);
 });
 
-test('the iOS workflow runs by hand or on the ios-initial work branch only', () => {
+test('the iOS workflow runs by hand, and on pull requests and main pushes that change what the iOS app is made of', () => {
   const workflow = read('.github/workflows/ios.yml');
   const on = workflow.match(/^on:\n((?:[ \t]+.*\n)+)/m);
   assert.ok(on, 'on: block');
-  assert.deepEqual(on[1].trim().split('\n').map(line => line.trim()), ['workflow_dispatch:', 'push:', 'branches: [ios-initial]']);
+  const paths = ['ios/**', 'app/src/main/assets/**', 'app/build.gradle', 'config/**', 'patches/**', 'scripts/**', 'tests/ios-*', '.github/workflows/ios.yml'].map(p => `- '${p}'`);
+  assert.deepEqual(on[1].trim().split('\n').map(line => line.trim()),
+    ['workflow_dispatch:', 'pull_request:', 'paths:', ...paths, 'push:', 'branches: [main]', 'paths:', ...paths]);
   assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
   assert.match(workflow, /-sdk iphonesimulator/);
   assert.doesNotMatch(workflow, /secrets\./);

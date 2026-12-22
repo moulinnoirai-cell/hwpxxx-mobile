@@ -71,20 +71,23 @@
 
 ## Mac 없이 "빌드가 되는지"만 확인하기 (GitHub Actions)
 
-이 확인은 `ios-initial` 브랜치에 새 변경을 올릴 때 자동으로 돌고, 그 밖에는 직접 눌러야 실행됩니다. 직접 누르는 단추(**Run workflow**)는 이 파일이 기본 브랜치(main)에 들어간 뒤에 보입니다.
+이 확인은 앱에 들어가는 것(`ios/`, 편집기 파일, 엔진·편집기 고정값과 패치)이 바뀐 PR과 main 푸시에서 자동으로 돕니다. 직접 실행하려면:
 
 1. GitHub 저장소 페이지에서 **Actions** 탭을 엽니다.
 2. 왼쪽 목록에서 **iOS build check** 를 고릅니다.
 3. 오른쪽의 **Run workflow** 를 누르고, 확인할 브랜치를 고른 뒤 다시 **Run workflow** 를 누릅니다.
 4. 잠시 뒤 초록색 체크가 나오면 iPhone·iPad용 앱이 문제없이 만들어진다는 뜻입니다. 빨간색이면 단계를 눌러 오류 내용을 볼 수 있습니다.
 
-이 확인은 시뮬레이터용으로 컴파일만 해 봅니다. 서명·설치·배포는 하지 않습니다.
+이 확인은 두 가지를 합니다. 서명·설치·배포는 하지 않습니다.
+
+- 시뮬레이터용으로 앱을 컴파일합니다(Debug·Release).
+- iPad와 iPhone 시뮬레이터에서 앱을 실제로 띄워, 화면의 한글 키보드로 글을 치고(받침 이동·지우기 포함) → 저장 → 앱을 다시 켜서 열기 → 이어 쓰고 원래 파일에 저장까지 해 봅니다. 저장된 파일은 문서 엔진으로 다시 읽어 친 글과 같은지, 백업이 남았는지 확인합니다. 화면 사진은 실행 결과의 **Artifacts**(`ios-simulator-iPad`, `ios-simulator-iPhone`)에 있습니다.
 
 ## 만든 사람을 위한 메모 (구조)
 
 | 경로 | 내용 |
 |---|---|
-| `ios/project.yml` | XcodeGen 설정 (iOS 16 이상, 번들 ID `kr.offline.hwp`, 표시 이름 hwpxxx) |
+| `ios/project.yml` | XcodeGen 설정 (iOS 16.4 이상, 버전은 `app/build.gradle`과 같게, 번들 ID `kr.offline.hwp`, 표시 이름 hwpxxx) |
 | `ios/Hwpxxx/Info.plist` | "파일" 앱에 hwpxxx 폴더 보이기, 제자리 열기, HWP·HWPX·HML 문서 종류 |
 | `ios/Hwpxxx/EditorViewController.swift` | 편집 화면(WKWebView), 페이지 대화상자, 앱 전환 시 복구 저장 |
 | `ios/Hwpxxx/AppSchemeHandler.swift` | 앱 안의 편집기 파일을 `hwpxxx://localhost/` 주소로 전달 (Android와 같은 보안 헤더) |
@@ -93,5 +96,6 @@
 | `ios/Hwpxxx/DocumentStore.swift`, `DraftStore.swift`, `RecentStore.swift` | 문서 폴더, 복구 자료, 최근 문서 |
 | `ios/Hwpxxx/HwpxPackage.swift` | HWPX 내용 검사(위험한 XML 차단, 크기 한도)와 저장 전 압축 정리 (Android `FileStore`와 같은 규칙) |
 | `ios/scripts/sync-web-assets.sh` | 엔진·편집기 검사 후 `app/src/main/assets` 를 앱으로 복사 |
-| `.github/workflows/ios.yml` | 빌드 확인 (직접 실행, 또는 ios-initial 브랜치에 올릴 때) |
+| `.github/workflows/ios.yml` | 빌드 확인 (관련 파일이 바뀐 PR·main 푸시, 또는 직접 실행) |
+| `ios/HwpxxxUITests/EditorSmokeTests.swift`, `tests/ios-saved-document.mjs` | 시뮬레이터에서 앱을 실제로 쓰는 시험과, 저장된 파일의 내용 확인 |
 | `tests/ios-bridge.test.mjs` | Mac 없이 돌릴 수 있는 검사 (`node --test tests/ios-bridge.test.mjs`) |

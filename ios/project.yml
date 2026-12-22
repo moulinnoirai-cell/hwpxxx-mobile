@@ -4,20 +4,22 @@
 name: Hwpxxx
 options:
   bundleIdPrefix: kr.offline
+  # The Studio bundle is built for Safari/iOS 16.4 and later (Vite's default browser target): older iOS could fail to parse it.
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "16.4"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "0.6.0"
-    CURRENT_PROJECT_VERSION: "1"
+    # Same version as the Android app (app/build.gradle versionName / versionCode); tests/ios-bridge.test.mjs checks it.
+    MARKETING_VERSION: "0.7.0"
+    CURRENT_PROJECT_VERSION: "15"
 targets:
   Hwpxxx:
     type: application
     platform: iOS
-    deploymentTarget: "16.0"
+    deploymentTarget: "16.4"
     sources:
       - path: Hwpxxx
         excludes:
@@ -47,6 +49,21 @@ targets:
         # The sync script reads app/src/main/assets and runs node from the repository root.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         CODE_SIGN_STYLE: Automatic
+  # Drives the real app in the simulator (typing Korean, saving, reopening); run by .github/workflows/ios.yml.
+  HwpxxxUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.4"
+    sources:
+      - path: HwpxxxUITests
+    dependencies:
+      - target: Hwpxxx
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: kr.offline.hwp.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Hwpxxx
+        TARGETED_DEVICE_FAMILY: "1,2"
 schemes:
   Hwpxxx:
     build:
@@ -54,5 +71,9 @@ schemes:
         Hwpxxx: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - HwpxxxUITests
     archive:
       config: Release

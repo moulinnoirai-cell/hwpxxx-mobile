@@ -15,7 +15,7 @@ android {
     namespace 'kr.offline.hwp'
     compileSdk 35
     defaultConfig {
-        applicationId 'kr.offline.hwp'; minSdk 30; targetSdk 35; versionCode 14; versionName '0.6.0'
+        applicationId 'kr.offline.hwp'; minSdk 30; targetSdk 35; versionCode 15; versionName '0.7.0'
         buildConfigField 'String', 'ENGINE_VERSION', groovy.json.JsonOutput.toJson(engineVersion)
     }
     buildFeatures { buildConfig true }
