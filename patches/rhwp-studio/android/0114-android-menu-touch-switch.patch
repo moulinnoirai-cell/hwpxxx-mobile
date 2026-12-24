@@ -1,0 +1,15 @@
+diff --git a/rhwp-studio/src/ui/menu-bar.ts b/rhwp-studio/src/ui/menu-bar.ts
+index a941477..fe56dc7 100644
+--- a/rhwp-studio/src/ui/menu-bar.ts
++++ b/rhwp-studio/src/ui/menu-bar.ts
+@@ -66,7 +66,9 @@ export class MenuBar {
+     for (const item of this.menuItems) {
+       const title = item.querySelector('.menu-title') as HTMLElement;
+       if (!title) continue;
+-      title.addEventListener('mouseenter', () => {
++      // [hwpxxx] 손가락·펜으로 누르면 '올라옴' 바로 뒤에 '누름'이 온다. 여기서 먼저 열면 그 누름이 같은 메뉴를 다시 닫는다.
++      title.addEventListener('pointerenter', (event) => {
++        if (event.pointerType !== 'mouse') return;
+         if (this.openMenu && this.openMenu !== item) {
+           this.closeAll();
+           item.classList.add('open');

@@ -216,6 +216,20 @@ try {
     check('Escape releases the continuous format copy', !(await hasCopy()));
   }
 
+  // ---------------------------------------------------------------- menu titles: a finger changes menus with one tap, a mouse by pointing
+  const openMenus = () => ev("[...document.querySelectorAll('#menu-bar .menu-item.open')].map(e => e.dataset.menu).join()");
+  const titleAt = async menu => { const b = await page.locator(`#menu-bar .menu-item[data-menu="${menu}"] > .menu-title`).boundingBox(); return {x: b.x + b.width / 2, y: b.y + b.height / 2}; };
+  await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+  const tapped = [];
+  for (const menu of ['file', 'edit', 'view', 'view']) { await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [await titleAt(menu)]}); await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await pause(400); tapped.push(await openMenus()); }
+  await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: false});
+  check('a tap on another menu title opens that menu, a tap on the open one closes it', tapped.join('|') === 'file|edit|view|', tapped);
+  const pointed = [];
+  let spot = await titleAt('file'); await page.mouse.click(spot.x, spot.y); pointed.push(await openMenus());
+  spot = await titleAt('edit'); await page.mouse.move(spot.x, spot.y); pointed.push(await openMenus());
+  await kb.press('Escape'); pointed.push(await openMenus());
+  check('with a mouse, pointing at another title still changes menus and Escape closes', pointed.join('|') === 'file|edit|', pointed);
+
   // ---------------------------------------------------------------- 4. typing / deleting latency and the perf probe (informational)
   await ev('window.rhwpPerfReset && window.rhwpPerfReset()');
   await focusDoc(); await kb.press('Control+End');
