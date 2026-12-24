@@ -35,6 +35,7 @@ function runShim({handler = true, readyState = 'loading', existing} = {}) {
     head: null,
     documentElement: {append: node => appended.push(node)},
     createElement: tag => ({tag, textContent: ''}),
+    querySelectorAll: () => [],
     addEventListener: (name, callback, options) => listeners.push({name, callback, options}),
   };
   const context = {document};
@@ -76,12 +77,85 @@ test('shim: without the WebKit message handler (or with a bridge already present
 test('shim: hides only the font manager button, once the document exists', () => {
   const early = runShim({readyState: 'loading'});
   assert.equal(early.appended.length, 0);
-  assert.equal(early.listeners.length, 1);
-  assert.equal(early.listeners[0].name, 'DOMContentLoaded');
-  early.listeners[0].callback();
+  assert.deepEqual(early.listeners.map(item => item.name), ['DOMContentLoaded', 'DOMContentLoaded'], 'the button and the menu titles');
+  for (const item of early.listeners) item.callback();
   assert.equal(early.appended.length, 1);
   assert.equal(early.appended[0].textContent, '.android-host-config{display:none!important}');
   assert.equal(runShim({readyState: 'complete'}).appended.length, 1);
+});
+
+test('the page is made the active one as soon as it has loaded (the first tap would otherwise do that first)', () => {
+  const source = read('ios/Hwpxxx/EditorViewController.swift'), start = source.indexOf('didFinish navigation: WKNavigation!)');
+  assert.match(source.slice(start, source.indexOf('\n    }\n', start)), /webView\.becomeFirstResponder\(\)/);
+});
+
+/** Runs the shim with one fake menu title; events are delivered by hand. `sent` holds the presses the title received. */
+function runMenuTitle() {
+  const listeners = {}, sent = [], ready = [];
+  let clock = 0;
+  const title = {
+    addEventListener: (type, callback, options) => { assert.equal(listeners[type], undefined, type); listeners[type] = {callback, options}; },
+    dispatchEvent: event => { if (!emit(event.type, event).stopped) sent.push(`${event.type}@${event.clientX},${event.clientY}`); return true; },
+  };
+  const context = {
+    webkit: {messageHandlers: {offlineNative: {postMessage() {}}}}, Math, performance: {now: () => clock},
+    document: {readyState: 'loading', head: {append() {}}, createElement: () => ({}), querySelectorAll: selector => (selector === '#menu-bar .menu-title' ? [title] : []),
+      addEventListener: (type, callback) => { if (type === 'DOMContentLoaded') ready.push(callback); }},
+    MouseEvent: class { constructor(type, init) { Object.assign(this, init); this.type = type; } },
+  };
+  context.window = context;
+  vm.createContext(context);
+  vm.runInContext(shim, context, {filename: 'offline-native-shim.js'});
+  for (const callback of ready) callback();
+  const touch = (x = 30, y = 14) => ({clientX: x, clientY: y});
+  function emit(type, init = {}) {
+    const event = {type, timeStamp: clock, touches: [], cancelable: true, defaultPrevented: false, stopped: false,
+      preventDefault() { event.defaultPrevented = true; }, stopImmediatePropagation() { event.stopped = true; }, ...init};
+    listeners[type]?.callback(event);
+    return event;
+  }
+  const down = init => emit('touchstart', {touches: [touch()], ...init});
+  return {listeners, sent, emit, down, touch, wait: ms => { clock += ms; }};
+}
+
+test('menu titles: a tap opens the menu as the finger leaves, and WebKit is kept from pressing a second time', () => {
+  const page = runMenuTitle();
+  for (let round = 1; round <= 2; round++) {
+    page.wait(1000); page.down(); page.wait(40);
+    page.emit('touchmove', {touches: [page.touch(34, 17)]}); page.wait(30);
+    assert.equal(page.emit('touchend').defaultPrevented, true);
+    assert.deepEqual(page.sent.splice(0), ['mousedown@30,14', 'mouseup@30,14', 'click@30,14']);
+  }
+  assert.equal(page.listeners.touchend.options.passive, false, 'preventDefault must work');
+  for (const type of ['touchstart', 'touchmove', 'touchcancel']) assert.equal(page.listeners[type].options.passive, true, type);
+});
+
+test('menu titles: a press that follows the same touch at once (VoiceOver) is held back, any other press goes through', () => {
+  const page = runMenuTitle();
+  page.wait(1000);
+  assert.equal(page.emit('mousedown').stopped, false, 'trackpad before any touch');
+  page.down(); page.wait(70); page.emit('touchend');
+  assert.equal(page.sent.length, 3);
+  const echo = page.emit('mousedown');
+  assert.ok(echo.stopped && echo.defaultPrevented, 'the echo');
+  page.wait(150);
+  assert.equal(page.emit('mousedown').stopped, false, 'a later press');
+});
+
+test('menu titles: swipes, long presses, two fingers and cancelled touches keep the normal path', () => {
+  const cases = {
+    swipe: page => { page.down(); page.emit('touchmove', {touches: [page.touch(60, 14)]}); return page.emit('touchend'); },
+    'long press': page => { page.down(); page.wait(600); return page.emit('touchend'); },
+    'second finger on the title': page => { page.down(); page.down({touches: [page.touch(), page.touch(40)]}); page.emit('touchend', {touches: [page.touch()]}); return page.emit('touchend'); },
+    'second finger elsewhere, still down': page => { page.down(); return page.emit('touchend', {touches: [page.touch(300, 400)]}); },
+    'second finger elsewhere, while moving': page => { page.down(); page.emit('touchmove', {touches: [page.touch(), page.touch(300, 400)]}); return page.emit('touchend'); },
+    cancelled: page => { page.down(); page.emit('touchcancel'); return page.emit('touchend'); },
+    'not cancelable': page => { page.down(); return page.emit('touchend', {cancelable: false}); },
+  };
+  for (const [name, act] of Object.entries(cases)) {
+    const page = runMenuTitle(), end = act(page);
+    assert.deepEqual([page.sent, end.defaultPrevented], [[], false], name);
+  }
 });
 
 /** Every operation the web layer can post through OfflineNative. */

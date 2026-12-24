@@ -139,6 +139,9 @@ final class EditorViewController: UIViewController, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // Make the page the active one now. Otherwise the first tap after a start does that first and reaches the page as a press
+        // only 0.1 to 0.4 s later. (This alone does not bring up the on-screen keyboard.)
+        webView.becomeFirstResponder()
         bridge.event("resume", true)
     }
 
