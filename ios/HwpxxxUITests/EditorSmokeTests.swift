@@ -114,7 +114,7 @@ final class EditorSmokeTests: XCTestCase {
         for attempt in 1...3 {
             menu.tap()
             if entry.waitForExistence(timeout: 6) { entry.tap(); return }
-            // Known issue (docs/IOS.md): rarely the title only gets its hover colour. Tap again as a person would, but leave a trace.
+            // iOS can cancel the very first touch after an installation (docs/IOS.md). Tap again as a person would, but leave a trace.
             print("MENU TAP MISSED \(item) attempt \(attempt)")
             screenshot("menu-missed-\(attempt)")
         }
