@@ -6,6 +6,8 @@ import XCTest
 /// rhwp engine (tests/ios-saved-document.mjs). The editor draws the document on a canvas, so its text cannot be read here.
 final class EditorSmokeTests: XCTestCase {
     private var app = XCUIApplication()
+    /// Until the first tap after a start: iOS sometimes cancels that touch (docs/IOS.md).
+    private var firstTapAfterStart = true
 
     override func setUp() {
         super.setUp()
@@ -62,6 +64,7 @@ final class EditorSmokeTests: XCTestCase {
     func testHardwareKeyboardShortcuts() {
         launchEditor()
         tapPage()
+        checkMenuTitles()
         app.typeKey("r", modifierFlags: [])
         app.typeKey("k", modifierFlags: [])
         screenshot("k1-typed")
@@ -73,6 +76,18 @@ final class EditorSmokeTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A tap on another title while a menu is open changes to that menu; a tap on the title of the open menu closes it.
+    private func checkMenuTitles() {
+        let page = app.webViews, save = page.staticTexts["저장"].firstMatch, undo = page.staticTexts["되돌리기"].firstMatch
+        page.staticTexts["파일"].firstMatch.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 6), "파일 menu\n" + app.debugDescription)
+        page.staticTexts["편집"].firstMatch.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 6), "편집 menu\n" + app.debugDescription)
+        XCTAssertFalse(save.exists, "파일 menu still open")
+        page.staticTexts["편집"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(undo, timeout: 6), "편집 menu closed\n" + app.debugDescription)
+    }
 
     /// Presses Command+S until the save dialog is there, three times at most. While the simulator changes from the on-screen to the
     /// hardware keyboard it loses keys: a log of the page's own key events showed either the bare letter ㄴ without Command, or
@@ -90,6 +105,7 @@ final class EditorSmokeTests: XCTestCase {
 
     private func launchEditor() {
         app.launch()
+        firstTapAfterStart = true
         // A recovery draft left by another test is offered before the blank document: leave it for later.
         let later = app.webViews.buttons["나중에"].firstMatch
         if later.waitForExistence(timeout: 15) { later.tap() }
@@ -111,10 +127,10 @@ final class EditorSmokeTests: XCTestCase {
         let menu = app.webViews.staticTexts["파일"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "file menu\n" + app.debugDescription)
         let entry = app.webViews.staticTexts[item].firstMatch
-        for attempt in 1...3 {
+        // Only the first touch after a start may be lost; any other tap has to open the menu at once.
+        for attempt in 1...(firstTapAfterStart ? 3 : 1) {
             menu.tap()
-            if entry.waitForExistence(timeout: 6) { entry.tap(); return }
-            // iOS can cancel the very first touch after an installation (docs/IOS.md). Tap again as a person would, but leave a trace.
+            if entry.waitForExistence(timeout: 6) { firstTapAfterStart = false; entry.tap(); return }
             print("MENU TAP MISSED \(item) attempt \(attempt)")
             screenshot("menu-missed-\(attempt)")
         }
@@ -125,6 +141,7 @@ final class EditorSmokeTests: XCTestCase {
     private func tapPage() {
         for _ in 0..<3 {
             app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+            firstTapAfterStart = false
             if app.keyboards.keys.firstMatch.waitForExistence(timeout: 8) { return }
             screenshot("no-keyboard-yet")
         }

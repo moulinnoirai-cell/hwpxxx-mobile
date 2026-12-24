@@ -35,7 +35,7 @@ function runShim({handler = true, readyState = 'loading', existing} = {}) {
     head: null,
     documentElement: {append: node => appended.push(node)},
     createElement: tag => ({tag, textContent: ''}),
-    getElementById: () => null,
+    querySelectorAll: () => [],
     addEventListener: (name, callback, options) => listeners.push({name, callback, options}),
   };
   const context = {document};
@@ -89,15 +89,17 @@ test('the page is made the active one as soon as it has loaded (the first tap wo
   assert.match(source.slice(start, source.indexOf('\n    }\n', start)), /webView\.becomeFirstResponder\(\)/);
 });
 
-/** Runs the shim with a fake menu bar; touches are delivered by hand. `sent` holds the presses the title received. */
-function runMenuBar() {
+/** Runs the shim with one fake menu title; events are delivered by hand. `sent` holds the presses the title received. */
+function runMenuTitle() {
   const listeners = {}, sent = [], ready = [];
-  const title = {closest: selector => (selector === '.menu-title' ? title : null), dispatchEvent: event => { sent.push(`${event.type}@${event.clientX},${event.clientY}`); return true; }};
-  const beside = {closest: () => null};
-  const bar = {addEventListener: (type, callback, options) => { listeners[type] = {callback, options}; }};
+  let clock = 0;
+  const title = {
+    addEventListener: (type, callback, options) => { assert.equal(listeners[type], undefined, type); listeners[type] = {callback, options}; },
+    dispatchEvent: event => { if (!emit(event.type, event).stopped) sent.push(`${event.type}@${event.clientX},${event.clientY}`); return true; },
+  };
   const context = {
-    webkit: {messageHandlers: {offlineNative: {postMessage() {}}}}, Math,
-    document: {readyState: 'loading', head: {append() {}}, createElement: () => ({}), getElementById: id => (id === 'menu-bar' ? bar : null),
+    webkit: {messageHandlers: {offlineNative: {postMessage() {}}}}, Math, performance: {now: () => clock},
+    document: {readyState: 'loading', head: {append() {}}, createElement: () => ({}), querySelectorAll: selector => (selector === '#menu-bar .menu-title' ? [title] : []),
       addEventListener: (type, callback) => { if (type === 'DOMContentLoaded') ready.push(callback); }},
     MouseEvent: class { constructor(type, init) { Object.assign(this, init); this.type = type; } },
   };
@@ -106,38 +108,52 @@ function runMenuBar() {
   vm.runInContext(shim, context, {filename: 'offline-native-shim.js'});
   for (const callback of ready) callback();
   const touch = (x = 30, y = 14) => ({clientX: x, clientY: y});
-  const emit = (type, init = {}) => {
-    const event = {type, target: title, timeStamp: 0, touches: [], cancelable: true, defaultPrevented: false, preventDefault() { event.defaultPrevented = true; }, ...init};
-    listeners[type].callback(event);
+  function emit(type, init = {}) {
+    const event = {type, timeStamp: clock, touches: [], cancelable: true, defaultPrevented: false, stopped: false,
+      preventDefault() { event.defaultPrevented = true; }, stopImmediatePropagation() { event.stopped = true; }, ...init};
+    listeners[type]?.callback(event);
     return event;
-  };
+  }
   const down = init => emit('touchstart', {touches: [touch()], ...init});
-  return {listeners, sent, emit, down, touch, title, beside};
+  return {listeners, sent, emit, down, touch, wait: ms => { clock += ms; }};
 }
 
 test('menu titles: a tap opens the menu as the finger leaves, and WebKit is kept from pressing a second time', () => {
-  const page = runMenuBar();
+  const page = runMenuTitle();
   for (let round = 1; round <= 2; round++) {
-    page.down({timeStamp: 1000 * round});
-    page.emit('touchmove', {touches: [page.touch(34, 17)]});
-    assert.equal(page.emit('touchend', {timeStamp: 1000 * round + 70}).defaultPrevented, true);
+    page.wait(1000); page.down(); page.wait(40);
+    page.emit('touchmove', {touches: [page.touch(34, 17)]}); page.wait(30);
+    assert.equal(page.emit('touchend').defaultPrevented, true);
     assert.deepEqual(page.sent.splice(0), ['mousedown@30,14', 'mouseup@30,14', 'click@30,14']);
   }
   assert.equal(page.listeners.touchend.options.passive, false, 'preventDefault must work');
   for (const type of ['touchstart', 'touchmove', 'touchcancel']) assert.equal(page.listeners[type].options.passive, true, type);
 });
 
-test('menu titles: swipes, long presses, two fingers, cancelled touches and other parts of the bar keep the normal path', () => {
+test('menu titles: a press that follows the same touch at once (VoiceOver) is held back, any other press goes through', () => {
+  const page = runMenuTitle();
+  page.wait(1000);
+  assert.equal(page.emit('mousedown').stopped, false, 'trackpad before any touch');
+  page.down(); page.wait(70); page.emit('touchend');
+  assert.equal(page.sent.length, 3);
+  const echo = page.emit('mousedown');
+  assert.ok(echo.stopped && echo.defaultPrevented, 'the echo');
+  page.wait(150);
+  assert.equal(page.emit('mousedown').stopped, false, 'a later press');
+});
+
+test('menu titles: swipes, long presses, two fingers and cancelled touches keep the normal path', () => {
   const cases = {
     swipe: page => { page.down(); page.emit('touchmove', {touches: [page.touch(60, 14)]}); return page.emit('touchend'); },
-    'long press': page => { page.down({timeStamp: 100}); return page.emit('touchend', {timeStamp: 700}); },
-    'two fingers': page => { page.down(); page.down({touches: [page.touch(), page.touch(90)]}); page.emit('touchend', {touches: [page.touch()]}); return page.emit('touchend'); },
+    'long press': page => { page.down(); page.wait(600); return page.emit('touchend'); },
+    'second finger on the title': page => { page.down(); page.down({touches: [page.touch(), page.touch(40)]}); page.emit('touchend', {touches: [page.touch()]}); return page.emit('touchend'); },
+    'second finger elsewhere, still down': page => { page.down(); return page.emit('touchend', {touches: [page.touch(300, 400)]}); },
+    'second finger elsewhere, while moving': page => { page.down(); page.emit('touchmove', {touches: [page.touch(), page.touch(300, 400)]}); return page.emit('touchend'); },
     cancelled: page => { page.down(); page.emit('touchcancel'); return page.emit('touchend'); },
     'not cancelable': page => { page.down(); return page.emit('touchend', {cancelable: false}); },
-    'beside the titles': page => { page.down({target: page.beside}); return page.emit('touchend', {target: page.beside}); },
   };
   for (const [name, act] of Object.entries(cases)) {
-    const page = runMenuBar(), end = act(page);
+    const page = runMenuTitle(), end = act(page);
     assert.deepEqual([page.sent, end.defaultPrevented], [[], false], name);
   }
 });
