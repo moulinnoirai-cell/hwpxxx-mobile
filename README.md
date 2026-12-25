@@ -1,4 +1,4 @@
-# hwpxxx 0.7.0 (Android · iPhone·iPad)
+# hwpxxx 0.7.1 (Android · iPhone·iPad)
 
 개인용 오프라인 HWP/HWPX 문서 앱입니다. 앱 ID `kr.offline.hwp`, Android 11(API 30) 이상, 문서 엔진 rhwp 0.9.3(MIT).
 인터넷 권한이 없고 광고·분석·원격 글꼴·외부 전송이 없습니다. 문서는 기기 안에서만 처리합니다.
@@ -31,6 +31,9 @@
 | `design/latest-inline-fragment.html` | 승인 디자인 원본 |
 | `tests/` | FileStore JVM 시험, 브라우저 미리보기 서버, 안내 화면 타이밍 시험, rhwp 샘플 문서 |
 | `ios/` | iPhone·iPad용 첫 버전: 같은 편집기를 쓰는 iOS 앱 (빌드 방법·지원 범위: [docs/IOS.md](docs/IOS.md)) |
+
+## 0.7.1 메뉴 누르기
+메뉴가 열린 채 다른 메뉴 제목을 손가락·펜으로 누르면 한 번에 그 메뉴로 옮겨 갑니다. iPhone·iPad에서는 메뉴 제목 색만 바뀌고 열리지 않던 문제와 앱을 켠 뒤 첫 탭이 늦던 문제도 고쳤습니다. [변경 안내](docs/CHANGES-0.7.1.md)
 
 ## 0.7.0 rhwp v0.9.3 기준선
 엔진·편집기를 rhwp v0.9.3으로 옮겼습니다(손잡이로 표 전체 크기 조절, 표 칸 안 단 나누기, 글자 서식·차트·글맵시 저장 보강). 글 입력 때 다시 그리는 범위를 줄여 20쪽 문서에서 글자당 약 0.46초 걸리던 것이 0.11초가 되었습니다. 모양 복사는 언어별 글꼴을 따로 지킵니다. iPhone·iPad 앱은 최소 버전을 iOS 16.4로 바로잡고 빌드 확인을 자동화했습니다. [변경 안내](docs/CHANGES-0.7.0.md)

@@ -13,8 +13,8 @@ settings:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
     # Same version as the Android app (app/build.gradle versionName / versionCode); tests/ios-bridge.test.mjs checks it.
-    MARKETING_VERSION: "0.7.0"
-    CURRENT_PROJECT_VERSION: "15"
+    MARKETING_VERSION: "0.7.1"
+    CURRENT_PROJECT_VERSION: "16"
 targets:
   Hwpxxx:
     type: application
